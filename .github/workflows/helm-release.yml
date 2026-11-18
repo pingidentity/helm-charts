@@ -13,10 +13,12 @@ name: Helm chart release
 #  - workflow_dispatch dry-run: identical pipeline, never publishes. Use this
 #    to rehearse a release (probe_tag input controls the draft tag name; must
 #    NOT match the chart version).
-#  - workflow_dispatch publish: completes the release by re-packaging the
-#    chart, rebuilding/verifying the draft against the merged index on EMU
-#    master (tag, .tgz asset, index digest pairing), pushing master + tag to
-#    the public repo, publishing the draft, and notifying Slack.
+#  - workflow_dispatch publish: completes the release by fetching the
+#    tag-push run's release-package artifact (the exact packaged .tgz and
+#    merged index — never re-packaged), re-verifying the draft against the
+#    merged index on EMU master (tag, .tgz asset, index digest pairing),
+#    pushing master + tag to the public repo, publishing the draft, and
+#    notifying Slack.
 #
 # No master-push trigger: master gating is the Template tests job in
 # helm-tests.yml (runs on PRs and master pushes); packaging is exercised on
@@ -24,13 +26,13 @@ name: Helm chart release
 #
 # Byte-identical invariant: the .tgz referenced by docs/index.yaml MUST be the
 # exact file attached to the public release. Repackaging changes tarball
-# timestamps and therefore digests; each run packages exactly once and reuses
-# that archive everywhere. The publish re-packages (new digest) AND rewrites
-# docs/index.yaml from that packaging — it never mixes a tag-push digest with
-# a publish digest. The index PR from the tag-push run exists to gate the
-# publish (index merged on EMU master before public mirror), not to pin the
-# digest: publish verifies its own freshly-built index against the EMU-master
-# version, so a stale PR index fails the run rather than shipping a mismatch.
+# timestamps and therefore digests; each release is packaged exactly once (in
+# the tag-push run) and that archive is reused everywhere — the draft asset,
+# the index PR, and the publish run all consume the same release-package
+# artifact bytes. The index PR from the tag-push run gates the publish (index
+# merged on EMU master before public mirror) and pins the digest: publish
+# verifies the EMU-master index against the tag-push digest, so a missing or
+# foreign-digest index fails the run rather than shipping a mismatch.
 #
 # Credentials: RELEASE_BOT_APP_ID / RELEASE_BOT_APP_PRIVATE_KEY are helm-release
 # environment secrets on this repo (GitHub App ppds-helm-charts-release-bot,
@@ -157,6 +159,9 @@ jobs:
           echo "tag ${tag} resolves to merged master commit $(git rev-parse --short "${tag}^{commit}")"
 
       - name: Install Helm
+        # Publish mode does not package (it consumes the tag-push run's
+        # artifact), so Helm is only needed for dry-run and release modes.
+        if: ${{ steps.version.outputs.mode != 'publish' }}
         run: |
           set -euo pipefail
           helm_version='4.2.4'
@@ -167,6 +172,7 @@ jobs:
           helm version --short
 
       - name: Package chart
+        if: ${{ steps.version.outputs.mode != 'publish' }}
         run: |
           set -euo pipefail
           rm -f ping-devops-*.tgz
@@ -175,6 +181,7 @@ jobs:
           sha256sum "ping-devops-${{ steps.version.outputs.chart_version }}.tgz"
 
       - name: Regenerate docs/index.yaml
+        if: ${{ steps.version.outputs.mode != 'publish' }}
         run: |
           set -euo pipefail
           # index.yaml must be the last artifact touched.
@@ -198,6 +205,56 @@ jobs:
             mv ./index.yaml docs/index.yaml
             grep -c "version: ${{ steps.version.outputs.chart_version }}" docs/index.yaml
           fi
+
+      - name: Fetch tag-push run's packaged chart and index
+        # Publish mode never re-packages: tarball timestamps change the digest
+        # on every helm package, so a fresh packaging would never match the
+        # index PR already merged to EMU master (guaranteed red run — PDI-2546).
+        # Instead, locate the successful tag-push run for this tag and reuse
+        # its release-package artifact (the exact bytes behind both the draft
+        # asset and the merged index entry). The publish checkout is HEAD
+        # (default ref input = master), not the tag; the tag-push run is found
+        # by branch/tag name, and its commit must be an ancestor of HEAD so a
+        # tag pushed from a stale master cannot ship behind the checkout.
+        if: ${{ steps.version.outputs.mode == 'publish' }}
+        id: fetch-tag-push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.chart_version }}
+        run: |
+          set -euo pipefail
+          tag="ping-devops-${VERSION}"
+          run_id="$(gh run list \
+            --repo "${GITHUB_REPOSITORY}" \
+            --workflow=helm-release.yml \
+            --branch "${tag}" \
+            --event push \
+            --status success \
+            --limit 20 \
+            --json databaseId,headBranch,conclusion,event \
+            --jq '.[] | select(.headBranch=="'"${tag}""") | .databaseId' | head -1 || true)"
+          if [ -z "$run_id" ]; then
+            echo "::error::no successful tag-push run of helm-release.yml found for branch/tag ${tag}; dispatch publish only after the tag-push run (runbook step 5) succeeded and its index PR is merged"
+            exit 1
+          fi
+          echo "reusing release-package artifact from tag-push run ${run_id}"
+          rm -f ping-devops-*.tgz
+          gh run download "${run_id}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --name "release-package-${VERSION}" \
+            --dir .
+          test -f "ping-devops-${VERSION}.tgz"
+          test -f docs/index.yaml
+          # The publish checkout is shallow (fetch-depth: 1), so an ancestry
+          # check must go through the compare API, not git merge-base. The
+          # tag commit must be an ancestor of (or identical to) this checkout,
+          # or the mirror push would move public master backwards.
+          cmp="$(gh api "repos/${GITHUB_REPOSITORY}/compare/${tag}...$(git rev-parse HEAD)" --jq .status)"
+          if [ "$cmp" != "ahead" ] && [ "$cmp" != "identical" ]; then
+            echo "::error::tag ${tag} is not an ancestor of this checkout ($(git rev-parse HEAD)); compare status ${cmp}. Refresh master and re-dispatch publish"
+            exit 1
+          fi
+          echo "tag ${tag} is an ancestor of this checkout (compare: ${cmp})"
 
       - name: Verify index digest matches packaged chart
         id: digest
@@ -230,6 +287,8 @@ jobs:
           echo "digest verified: ${actual_digest}"
 
       - name: Upload packaged chart and index
+        # Also re-uploads in publish mode (same artifact name) so the draft job
+        # downstream works identically in every mode.
         uses: actions/upload-artifact@v7
         with:
           name: release-package-${{ steps.version.outputs.chart_version }}
@@ -365,16 +424,6 @@ jobs:
           # exactly those permissions (DEVHELP-48348).
           permission-workflows: write
 
-      - name: Install Helm
-        run: |
-          set -euo pipefail
-          helm_version='4.2.4'
-          if ! command -v helm >/dev/null 2>&1 || ! helm version --short | grep -q "v${helm_version}"; then
-            curl -sSL "https://get.helm.sh/helm-v${helm_version}-linux-amd64.tar.gz" | tar -xz -C "$RUNNER_TEMP"
-            sudo install "$RUNNER_TEMP/linux-amd64/helm" /usr/local/bin/helm
-          fi
-          helm version --short
-
       - name: Re-verify merged index on EMU master
         env:
           TAG: ${{ needs.package.outputs.tag_name }}
@@ -384,12 +433,12 @@ jobs:
           set -euo pipefail
           # Gate: the index PR (runbook step 6) must be merged to EMU master
           # before this job mirrors anything to the public repo. The merged
-          # index entry must reference THIS run's digest — the publish run
-          # re-packages (tarball timestamps change the digest), and the draft
-          # asset uploaded by the draft job came from this run's packaging.
-          # If the PR index still carries the tag-push run's digest, fail
-          # here with an explicit instruction instead of shipping a
-          # digest/asset mismatch to the public repo.
+          # index entry must reference the tag-push run's digest — publish
+          # reuses that run's artifact (never re-packages), so under normal
+          # operation the digest already matches and this gate passes on the
+          # first pass. It still fails loudly on a missing index (PR not
+          # landed) or a foreign digest (index from a different packaging),
+          # forcing a re-land of the index instead of shipping a mismatch.
           git fetch "https://x-access-token:${{ github.token }}@github.com/ping-internal/ppds-helm-charts.git" master
           git show FETCH_HEAD:docs/index.yaml > /tmp/emu-index.yaml
           block="$(awk '
