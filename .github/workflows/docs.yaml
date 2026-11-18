@@ -1,19 +1,33 @@
 name: Deploy Docs
+
+# mkdocs Pages deploy. Live ONLY on the public repo (pingidentity/helm-charts):
+# the release workflow mirrors this file there, its push of master triggers the
+# deploy, and `mkdocs gh-deploy` force-pushes that repo's gh-pages branch —
+# which is what helm.pingidentity.com serves. On this EMU repo the deploy can
+# never work (default GITHUB_TOKEN cannot push) and the EMU gh-pages serves
+# nothing, so the trigger is disabled here to stop the guaranteed red run.
+# Internal HTML docs are a separate pipeline (docs repo + Jenkins ->
+# developer.pingidentity.com), untouched by this file.
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - master
-    paths:
-      - 'mkdocs.yml'
-      - 'docs/**'
+    inputs:
+      confirm:
+        description: This repo cannot deploy docs (public repo runs the deploy). Type DISABLED to acknowledge a manual run.
+        required: false
+        type: string
+        default: ""
+  # No push trigger: the public repo's copy carries the push trigger and runs
+  # the real deploy from mirrored master.
+
 jobs:
   deploy-docs:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v4
-        with:
-          python-version: 3.x
-      - run: pip install mkdocs-material mkdocs-redirects
-      - run: mkdocs gh-deploy --force
+      - name: Disabled on this repo
+        run: |
+          echo "The mkdocs Pages deploy runs on pingidentity/helm-charts (its"
+          echo "master push triggers the mirrored docs.yaml, and its gh-pages"
+          echo "branch backs helm.pingidentity.com). This EMU repo has no Pages"
+          echo "site and its GITHUB_TOKEN cannot push gh-pages — see the file"
+          echo "header. Nothing to do here."
+          exit 0
