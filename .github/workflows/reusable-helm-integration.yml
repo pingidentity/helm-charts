@@ -180,10 +180,10 @@ jobs:
         if: ${{ inputs.test_directory == 'examples-test' }}
         run: |
           set -euo pipefail
-          # GitLab before_script equivalent: clone pingidentity-devops-getting-started
-          # and concat the example yaml with the teststeps file into
-          # helm-tests/examples-test/<test>/<test>.yaml (mirror the .gitlab-ci.yml
-          # mapping for the known examples).
+          # Clone pingidentity-devops-getting-started and concat the example
+          # yaml with the teststeps file into
+          # helm-tests/examples-test/<test>/<test>.yaml (mapping for the known
+          # examples).
           example_yaml=""
           teststeps="helm-tests/examples-test/${{ inputs.integration_test }}/teststeps/${{ inputs.integration_test }}.yaml"
           case "${{ inputs.integration_test }}" in
