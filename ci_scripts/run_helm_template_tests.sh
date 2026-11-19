@@ -14,7 +14,7 @@ set -e
 find ./helm-tests/template-tests -type f -print0 | while IFS= read -r -d '' _file; do
     _testFilename=$(basename "${_file}")
     _extension=${_testFilename##*.}
-    if test "${_testFilename}" != ".gitlab-ci.yml" && (test "${_extension}" = "yaml" || test "${_extension}" = "yml"); then
+    if test "${_extension}" = "yaml" || test "${_extension}" = "yml"; then
         ./ci_scripts/test_helm_template.py test --test-file "${_file}"
     fi
 done
