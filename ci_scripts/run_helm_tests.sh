@@ -253,6 +253,11 @@ trap _final EXIT
 #
 # Example:
 #   getBrunoEnvJson "-env-vars"
+#
+# ConfigMaps ending in the search string are scraped first, then Secrets
+# ending in the same string (e.g. the chart's <release>-admin-password
+# Secret carrying PING_IDENTITY_PASSWORD, PDI-2548). Secret keys are
+# emitted only when not already provided by a ConfigMap.
 ################################################################################
 getBrunoEnvJson() {
     _search="${1}"
@@ -262,6 +267,11 @@ getBrunoEnvJson() {
     # Get the list of candidate ConfigMap Names based on the search
     #
     _candidateCMs=$(kubectl get configmap "${NS_OPT[@]}" -o json | jq -r ".items[] | select(.metadata.name | test(\"$_search\")) | .metadata.name")
+
+    #
+    # Get the list of candidate Secret names based on the search
+    #
+    _candidateSecrets=$(kubectl get secret "${NS_OPT[@]}" -o json | jq -r ".items[] | select(.metadata.name | test(\"$_search\")) | .metadata.name")
 
     #
     # Start the json with basic info
@@ -278,6 +288,30 @@ getBrunoEnvJson() {
         _nvPairs=$(kubectl get configmap "${_candidateCM}" "${NS_OPT[@]}" -o json | jq -r '.data')
 
         for _key in $(jq -r 'keys | .[]' <<< "${_nvPairs}"); do
+            echo "${_comma}"
+            jq -n '{name:$name,value:$value,enabled:$enabled,type:$type}' \
+                --arg name "${_key}" \
+                --arg value "$(jq -r ".$_key" <<< "${_nvPairs}")" \
+                --arg enabled "true" \
+                --arg type "text"
+
+            _comma=","
+        done
+    done
+
+    #
+    # For each candidate Secret
+    # Same as above, but data values are base64-encoded and keys already
+    # supplied by a ConfigMap are skipped
+    #
+    for _candidateSecret in ${_candidateSecrets}; do
+        _nvPairs=$(kubectl get secret "${_candidateSecret}" "${NS_OPT[@]}" -o json | jq -r '.data | map_values(@base64d)')
+
+        for _key in $(jq -r 'keys | .[]' <<< "${_nvPairs}"); do
+            if kubectl get configmap "${NS_OPT[@]}" -o json | jq -e ".items[] | select(.metadata.name | test(\"$_search\")) | .data | has(\"${_key}\")" > /dev/null 2>&1; then
+                continue
+            fi
+
             echo "${_comma}"
             jq -n '{name:$name,value:$value,enabled:$enabled,type:$type}' \
                 --arg name "${_key}" \

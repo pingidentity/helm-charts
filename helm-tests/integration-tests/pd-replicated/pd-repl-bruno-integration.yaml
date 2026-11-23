@@ -26,6 +26,10 @@ pingdirectory:
 ###############################################################################
 # Test Steps
 ###############################################################################
+global:
+  adminPassword:
+    enabled: true
+
 testFramework:
   enabled: true
   testConfigMaps:
@@ -79,3 +83,45 @@ testFramework:
           npm install @usebruno/cli@4.3.0 --silent --no-audit --no-fund --no-save
           cd bruno-collection
           ../node_modules/.bin/bru run . --env-file /var/run/generated.bruno-environment.json --insecure --output ../bru-results.json
+
+    # PDI-2548 upgrade-stability check: snapshot the admin-password Secret
+    # value, run a no-op helm upgrade from the published chart (same pattern
+    # as the upgrade-helm suite), and verify the Secret data did not change
+    # (lookup-reuse rule: upgrades must never regenerate the password).
+    - name: 04-snapshot-admin-password
+      image: ${DEPS_REGISTRY}alpine/k8s:1.31.3
+      command:
+        - /bin/sh
+        - -c
+        - |
+          set -e
+          kubectl get secret ${PD_ENGINE_PRIVATE_HOSTNAME}-admin-password -o jsonpath='{.data.PING_IDENTITY_PASSWORD}' > /var/run/shared/admin-pwd-before
+
+    - name: 05-helm-upgrade-noop
+      image: ${DEPS_REGISTRY}alpine/k8s:1.31.3
+      command:
+        - /bin/sh
+        - -c
+        - |
+          set -e
+          helm repo add pingidentity https://helm.pingidentity.com/ \
+            --repository-config "/var/run/shared/.config/helm/repositories.yaml" \
+            --repository-cache "/var/run/shared/.cache/helm/repository/pingidentity-index.yaml"
+          helm upgrade ${PD_ENGINE_PRIVATE_HOSTNAME} pingidentity/ping-devops \
+            --reuse-values \
+            --repository-cache "/var/run/shared/.cache/helm/repository/pingidentity-index.yaml" \
+            --repository-config "/var/run/shared/.config/helm/repositories.yaml"
+
+    - name: 06-verify-admin-password-stable
+      image: ${DEPS_REGISTRY}alpine/k8s:1.31.3
+      command:
+        - /bin/sh
+        - -c
+        - |
+          set -e
+          kubectl get secret ${PD_ENGINE_PRIVATE_HOSTNAME}-admin-password -o jsonpath='{.data.PING_IDENTITY_PASSWORD}' > /var/run/shared/admin-pwd-after
+          if ! diff -q /var/run/shared/admin-pwd-before /var/run/shared/admin-pwd-after; then
+            echo "FAIL: admin password changed across helm upgrade"
+            exit 1
+          fi
+          echo "PASS: admin password stable across helm upgrade"

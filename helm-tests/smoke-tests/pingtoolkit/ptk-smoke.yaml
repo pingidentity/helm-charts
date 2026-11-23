@@ -7,6 +7,10 @@
 pingtoolkit:
   enabled: true
 
+global:
+  adminPassword:
+    enabled: true
+
 testFramework:
   enabled: true
   testConfigMaps:
