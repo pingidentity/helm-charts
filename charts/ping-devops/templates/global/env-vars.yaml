@@ -5,7 +5,10 @@
 {{- $v := index . 1 -}}
 
 data:
-  {{- if $top.Values.global.masterPassword.enabled }}
+  {{- /* Legacy masterPassword emission - only when it is the winning source.
+         When the chart-managed admin-password Secret or an explicit user
+         envs value wins, nothing is emitted here. */}}
+  {{- if eq (include "pinglib.admin-password.source" (list $top)) "master" }}
   PING_IDENTITY_PASSWORD: {{ include "pinglib.gen-master-password" $top | quote }}
   {{- end }}
   {{ include "global.private.host.port" (list $top $v "PA_ADMIN" "pingaccess-admin") }}

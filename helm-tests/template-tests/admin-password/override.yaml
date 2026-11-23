@@ -1,0 +1,20 @@
+# Chart-generated admin password: explicit override.
+# override is deterministic -> Secret value assertable exactly.
+
+### SECTION:PARAMETERS ###
+releaseName: adminpwdovr
+skipTest: false
+### SECTION:VALUES ###
+pingdataconsole:
+  enabled: true
+global:
+  adminPassword:
+    override: "test-password-9"
+### SECTION:EXPECTED ###
+apiVersion: v1
+kind: Secret
+metadata:
+  name: adminpwdovr-admin-password
+type: Opaque
+data:
+  PING_IDENTITY_PASSWORD: dGVzdC1wYXNzd29yZC05

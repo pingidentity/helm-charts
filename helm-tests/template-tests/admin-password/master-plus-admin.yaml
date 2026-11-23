@@ -1,0 +1,26 @@
+# Both masterPassword and adminPassword enabled -> secret wins; the legacy
+# ConfigMap emission is suppressed (at most one source emits the password).
+
+### SECTION:PARAMETERS ###
+releaseName: adminpwboth
+skipTest: false
+### SECTION:VALUES ###
+pingdirectory:
+  enabled: true
+global:
+  masterPassword:
+    enabled: true
+### SECTION:EXPECTED ###
+apiVersion: v1
+kind: Secret
+metadata:
+  name: adminpwboth-admin-password
+### SECTION:UNEXPECTED ###
+# Suppression guard: masterPassword must NOT emit into the ConfigMap when
+# the secret path wins
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: adminpwboth-global-env-vars
+data:
+  PING_IDENTITY_PASSWORD: any

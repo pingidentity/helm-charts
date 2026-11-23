@@ -1,0 +1,59 @@
+# Per-product Vault enabled -> the vault-managed workload gets NO
+# admin-password secretRef (vault injects PING_IDENTITY_PASSWORD its own
+# way). The chart-level Secret may still render for other non-vault
+# workloads in the same release, so Secret existence is NOT asserted.
+
+### SECTION:PARAMETERS ###
+releaseName: adminpwvault
+skipTest: false
+### SECTION:VALUES ###
+pingdirectory:
+  enabled: true
+  vault:
+    enabled: true
+    hashicorp:
+      annotations:
+        serviceAccountName: my-vault-service-account
+        role: my-vault-role
+global:
+  envs:
+    VAULT_ADDR: "http://vault:8200"
+### SECTION:EXPECTED ###
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: adminpwvault-pingdirectory
+spec:
+  template:
+    metadata:
+      annotations:
+        vault.hashicorp.com/role: my-vault-role
+    spec:
+      containers:
+      - name: pingdirectory
+        envFrom:
+        - configMapRef:
+            name: adminpwvault-global-env-vars
+            optional: true
+        - configMapRef:
+            name: adminpwvault-env-vars
+            optional: true
+        - configMapRef:
+            name: adminpwvault-pingdirectory-env-vars
+        - secretRef:
+            name: devops-secret
+            optional: true
+### SECTION:UNEXPECTED ###
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: adminpwvault-pingdirectory
+spec:
+  template:
+    spec:
+      containers:
+      - name: pingdirectory
+        envFrom:
+        - secretRef:
+            name: adminpwvault-admin-password
+            optional: true

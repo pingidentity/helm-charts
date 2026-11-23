@@ -203,6 +203,18 @@ spec:
             optional: true
         - configMapRef:
             name: {{ include "pinglib.fullname" . }}-env-vars
+        {{- /* Chart-managed admin password Secret (PING_IDENTITY_PASSWORD).
+              Deliberately NOT included in checksum/config: the Secret value
+              never changes after creation (lookup-reuse), and override-mode
+              rotation is an explicit operator action (delete secret +
+              helm upgrade + rollout restart).
+              Vault-managed workloads ($v.vault.enabled, product or global)
+              are excluded - vault injects PING_IDENTITY_PASSWORD itself. */}}
+        {{- if and (eq (include "pinglib.admin-password.source" (list $top)) "secret") (not $v.vault.enabled) }}
+        - secretRef:
+            name: {{ include "pinglib.admin-password.secretname" (list $top $v) }}
+            optional: true
+        {{- end }}
         - secretRef:
             name: {{ $v.license.secret.devOps }}
             optional: true

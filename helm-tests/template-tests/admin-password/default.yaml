@@ -1,0 +1,49 @@
+# Chart-generated admin password: default mode.
+# adminPassword.enabled defaults to true -> Secret rendered, workloads envFrom
+# it, and the global env-vars ConfigMap does NOT contain PING_IDENTITY_PASSWORD
+# (single-source rule).
+
+### SECTION:PARAMETERS ###
+releaseName: adminpwd
+skipTest: false
+### SECTION:VALUES ###
+pingdataconsole:
+  enabled: true
+### SECTION:EXPECTED ###
+# Secret is rendered (value is random - only assert existence/shape)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: adminpwd-admin-password
+type: Opaque
+---
+# Workload envFrom includes the admin-password secretRef
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: adminpwd-pingdataconsole
+spec:
+  template:
+    spec:
+      containers:
+      - name: pingdataconsole
+        envFrom:
+        - configMapRef:
+            name: adminpwd-global-env-vars
+            optional: true
+        - configMapRef:
+            name: adminpwd-env-vars
+            optional: true
+        - configMapRef:
+            name: adminpwd-pingdataconsole-env-vars
+        - secretRef:
+            name: adminpwd-admin-password
+            optional: true
+### SECTION:UNEXPECTED ###
+# Password must not leak into any ConfigMap
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: adminpwd-global-env-vars
+data:
+  PING_IDENTITY_PASSWORD: any

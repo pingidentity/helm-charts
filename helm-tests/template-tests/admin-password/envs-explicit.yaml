@@ -1,0 +1,39 @@
+# User supplies PING_IDENTITY_PASSWORD via product envs -> chart emits
+# nothing (no Secret, no secretRef); the user value flows through the
+# product env-vars ConfigMap as today.
+
+### SECTION:PARAMETERS ###
+releaseName: adminpwenv
+skipTest: false
+### SECTION:VALUES ###
+pingdataconsole:
+  enabled: true
+  envs:
+    PING_IDENTITY_PASSWORD: "user-provided-value"
+### SECTION:EXPECTED ###
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: adminpwenv-pingdataconsole
+spec:
+  template:
+    spec:
+      containers:
+      - name: pingdataconsole
+        envFrom:
+        - configMapRef:
+            name: adminpwenv-global-env-vars
+            optional: true
+        - configMapRef:
+            name: adminpwenv-env-vars
+            optional: true
+        - configMapRef:
+            name: adminpwenv-pingdataconsole-env-vars
+        - secretRef:
+            name: devops-secret
+            optional: true
+### SECTION:UNEXPECTED ###
+apiVersion: v1
+kind: Secret
+metadata:
+  name: adminpwenv-admin-password
