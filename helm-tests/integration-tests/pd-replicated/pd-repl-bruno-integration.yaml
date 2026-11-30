@@ -84,7 +84,7 @@ testFramework:
           cd bruno-collection
           ../node_modules/.bin/bru run . --env-file /var/run/generated.bruno-environment.json --insecure --output ../bru-results.json
 
-    # PDI-2548 upgrade-stability check: snapshot the admin-password Secret
+    # Upgrade-stability check: snapshot the admin-password Secret
     # value, run a no-op helm upgrade from the published chart (same pattern
     # as the upgrade-helm suite), and verify the Secret data did not change
     # (lookup-reuse rule: upgrades must never regenerate the password).

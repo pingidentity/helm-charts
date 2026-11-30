@@ -457,12 +457,6 @@ spec:
   {{- /* Credential for the temp PA admin API booted below. Historically the
         image ENV supplied PA_ADMIN_PASSWORD_INITIAL (2Access); injecting
         PING_IDENTITY_PASSWORD from the chart (Secret or render-known value)
-        makes this init container independent of image defaults. Both names
-        are set to the same value: current PA images read
-        PA_ADMIN_PASSWORD_INITIAL, newer images PING_IDENTITY_PASSWORD. */}}
-  {{- /* Credential for the temp PA admin API booted below. Historically the
-        image ENV supplied PA_ADMIN_PASSWORD_INITIAL (2Access); injecting
-        PING_IDENTITY_PASSWORD from the chart (Secret or render-known value)
         makes this init container independent of image defaults. Both env
         names carry the same value: current PA images read
         PA_ADMIN_PASSWORD_INITIAL, newer images PING_IDENTITY_PASSWORD.

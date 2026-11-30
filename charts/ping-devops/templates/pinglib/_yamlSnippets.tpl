@@ -86,8 +86,9 @@ tls.key: {{ $cert.Key | b64enc }}
    **
    **   "envs"    - user supplied it via product/global envs (or their own
    **               env/envFrom); chart emits nothing
+   **   "master"  - legacy masterPassword ConfigMap path (deprecated; wins
+   **               over 'secret' so existing users are unaffected)
    **   "secret"  - chart-managed Secret (adminPassword.enabled, not vault)
-   **   "master"  - legacy masterPassword ConfigMap path (unchanged behavior)
    **   ""        - nothing emitted
    **
    ** Pure function of values - safe to call any number of times.
@@ -108,10 +109,10 @@ tls.key: {{ $cert.Key | b64enc }}
   {{- end -}}
   {{- if $hasExplicit -}}
     {{- "envs" -}}
-  {{- else if and $top.Values.global.adminPassword.enabled (not $top.Values.global.vault.enabled) -}}
-    {{- "secret" -}}
   {{- else if $top.Values.global.masterPassword.enabled -}}
     {{- "master" -}}
+  {{- else if and $top.Values.global.adminPassword.enabled (not $top.Values.global.vault.enabled) -}}
+    {{- "secret" -}}
   {{- end -}}
 {{- end -}}
 

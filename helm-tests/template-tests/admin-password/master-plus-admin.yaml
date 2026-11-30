@@ -1,5 +1,7 @@
-# Both masterPassword and adminPassword enabled -> secret wins; the legacy
-# ConfigMap emission is suppressed (at most one source emits the password).
+# Both masterPassword and adminPassword enabled -> master wins (deprecated
+# path takes precedence so existing masterPassword users are unaffected by
+# the 0.18 secret default); no Secret is created and the legacy ConfigMap
+# emission carries the derived value.
 
 ### SECTION:PARAMETERS ###
 releaseName: adminpwboth
@@ -12,15 +14,13 @@ global:
     enabled: true
 ### SECTION:EXPECTED ###
 apiVersion: v1
-kind: Secret
-metadata:
-  name: adminpwboth-admin-password
-### SECTION:UNEXPECTED ###
-# Suppression guard: masterPassword must NOT emit into the ConfigMap when
-# the secret path wins
-apiVersion: v1
 kind: ConfigMap
 metadata:
   name: adminpwboth-global-env-vars
 data:
-  PING_IDENTITY_PASSWORD: any
+  PING_IDENTITY_PASSWORD: "Jukz6'FuwtKuye"
+### SECTION:UNEXPECTED ###
+apiVersion: v1
+kind: Secret
+metadata:
+  name: adminpwboth-admin-password
