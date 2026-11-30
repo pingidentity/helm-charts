@@ -84,10 +84,17 @@ testFramework:
           cd bruno-collection
           ../node_modules/.bin/bru run . --env-file /var/run/generated.bruno-environment.json --insecure --output ../bru-results.json
 
-    # Upgrade-stability check: snapshot the admin-password Secret
-    # value, run a no-op helm upgrade from the published chart (same pattern
-    # as the upgrade-helm suite), and verify the Secret data did not change
+    # Upgrade-stability check: snapshot the admin-password Secret value, run
+    # a no-op helm upgrade from the published chart (same pattern as the
+    # upgrade-helm suite), and verify the Secret data did not change
     # (lookup-reuse rule: upgrades must never regenerate the password).
+    # Located here, not tied to PD/replication itself: the reuse branch of
+    # the admin-password value cannot be covered by template tests (lookup
+    # returns empty at render time), so it needs a suite that does a real
+    # install and can run a no-op upgrade against the published chart. PD is
+    # that suite - and the product where a regenerated password would be
+    # most destructive (stateful, replicated, PVC-backed). The steps use the
+    # /var/run/shared volume this suite already mounts for bruno artifacts.
     - name: 04-snapshot-admin-password
       image: ${DEPS_REGISTRY}alpine/k8s:1.31.3
       command:
