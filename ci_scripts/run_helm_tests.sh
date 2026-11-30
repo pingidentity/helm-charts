@@ -256,7 +256,7 @@ trap _final EXIT
 #
 # Arg 1: ConfigMap name pattern (e.g. ^<release>-.*-env-vars$)
 # Arg 2: optional Secret name pattern (e.g. ^<release>-admin-password$ for the
-#        chart's PING_IDENTITY_PASSWORD Secret, PDI-2548)
+#        chart's PING_IDENTITY_PASSWORD Secret)
 # Secret keys are emitted only when not already provided by a ConfigMap.
 ################################################################################
 getBrunoEnvJson() {
@@ -746,8 +746,8 @@ for _helmTest in ${_helmTests}; do
         # can hold two concurrent suites (e.g. a smoke + an integration job of
         # the same dispatch), and a namespace-wide scrape would cross-
         # contaminate same-named variables (e.g. PD_CONSOLE_PRIVATE_HOSTNAME)
-        # between releases. Second arg: the chart's admin-password Secret
-        # (PDI-2548), which carries PING_IDENTITY_PASSWORD.
+        # between releases. Second arg: the chart's admin-password Secret,
+        # which carries PING_IDENTITY_PASSWORD.
         getBrunoEnvJson "^${_helmRelease}-.*-env-vars$" "^${_helmRelease}-admin-password$" > "${_brunoEnvFile}"
 
         kubectl delete configmap "${_brunoEnvConfigMap}" "${NS_OPT[@]}" 2> /dev/null > /dev/null
