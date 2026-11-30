@@ -219,6 +219,10 @@ global:
   # are excluded from the Secret injection and must supply
   # PING_IDENTITY_PASSWORD through vault. Vault for other credentials mixes
   # freely with the generated Secret (license/git secretRefs are not gated).
+  # Vault users should set adminPassword.enabled: false explicitly to make
+  # their intent render-visible. Setting 'override' together with global
+  # vault is a render error - the Secret is suppressed and the override
+  # would be silently ignored.
   #
   # @param    global.adminPassword.enabled Chart-generated admin password
   # @default  true

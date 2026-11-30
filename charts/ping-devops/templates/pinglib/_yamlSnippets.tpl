@@ -96,6 +96,9 @@ tls.key: {{ $cert.Key | b64enc }}
    **********************************************************************/}}
 {{- define "pinglib.admin-password.source" -}}
   {{- $top := index . 0 -}}
+  {{- if and $top.Values.global.adminPassword.override $top.Values.global.vault.enabled -}}
+    {{- fail "global.adminPassword.override is set but global.vault.enabled=true suppresses the generated Secret entirely - the override would be silently ignored. Supply the password through vault, or disable vault (or scope it per-product) to use the override." -}}
+  {{- end -}}
   {{- $hasExplicit := false -}}
   {{- if hasKey $top.Values.global.envs "PING_IDENTITY_PASSWORD" -}}
     {{- $hasExplicit = true -}}
