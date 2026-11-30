@@ -1,0 +1,39 @@
+# adminPassword disabled, nothing else enabled -> today's default state:
+# nothing emitted anywhere; envFrom list renders without a secretRef.
+
+### SECTION:PARAMETERS ###
+releaseName: adminpwoff
+skipTest: false
+### SECTION:VALUES ###
+pingdataconsole:
+  enabled: true
+global:
+  adminPassword:
+    enabled: false
+### SECTION:EXPECTED ###
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: adminpwoff-pingdataconsole
+spec:
+  template:
+    spec:
+      containers:
+      - name: pingdataconsole
+        envFrom:
+        - configMapRef:
+            name: adminpwoff-global-env-vars
+            optional: true
+        - configMapRef:
+            name: adminpwoff-env-vars
+            optional: true
+        - configMapRef:
+            name: adminpwoff-pingdataconsole-env-vars
+        - secretRef:
+            name: devops-secret
+            optional: true
+### SECTION:UNEXPECTED ###
+apiVersion: v1
+kind: Secret
+metadata:
+  name: adminpwoff-admin-password

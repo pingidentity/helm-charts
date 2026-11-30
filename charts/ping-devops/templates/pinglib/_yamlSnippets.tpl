@@ -79,3 +79,90 @@ tls.key: {{ $cert.Key | b64enc }}
     {{- end }}
   {{- end }}
 {{- end -}}
+
+{{/**********************************************************************
+   ** admin-password.source - Classify which mechanism provides
+   ** PING_IDENTITY_PASSWORD. One of:
+   **
+   **   "envs"    - user supplied it via product/global envs (or their own
+   **               env/envFrom); chart emits nothing
+   **   "master"  - legacy masterPassword ConfigMap path (deprecated; wins
+   **               over 'secret' so existing users are unaffected)
+   **   "secret"  - chart-managed Secret (adminPassword.enabled, not vault)
+   **   ""        - nothing emitted
+   **
+   ** Pure function of values - safe to call any number of times.
+   ** Argument: $top (root context).
+   **********************************************************************/}}
+{{- define "pinglib.admin-password.source" -}}
+  {{- $top := index . 0 -}}
+  {{- if and $top.Values.global.adminPassword.override $top.Values.global.vault.enabled -}}
+    {{- fail "global.adminPassword.override is set but global.vault.enabled=true suppresses the generated Secret entirely - the override would be silently ignored. Supply the password through vault, or disable vault (or scope it per-product) to use the override." -}}
+  {{- end -}}
+  {{- $hasExplicit := false -}}
+  {{- if hasKey $top.Values.global.envs "PING_IDENTITY_PASSWORD" -}}
+    {{- $hasExplicit = true -}}
+  {{- end -}}
+  {{- range $prodName, $prodValues := $top.Values -}}
+    {{- if and (kindIs "map" $prodValues) $prodValues.enabled -}}
+      {{- if and (hasKey $prodValues "envs") (hasKey $prodValues.envs "PING_IDENTITY_PASSWORD") -}}
+        {{- $hasExplicit = true -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if $hasExplicit -}}
+    {{- "envs" -}}
+  {{- else if $top.Values.global.masterPassword.enabled -}}
+    {{- "master" -}}
+  {{- else if and $top.Values.global.adminPassword.enabled (not $top.Values.global.vault.enabled) -}}
+    {{- "secret" -}}
+  {{- end -}}
+{{- end -}}
+
+{{/**********************************************************************
+   ** admin-password.secretname - Name of the chart-managed admin password
+   ** Secret. Argument: (list $top $v).
+   **********************************************************************/}}
+{{- define "pinglib.admin-password.secretname" -}}
+  {{- $top := index . 0 -}}
+  {{- $v := index . 1 -}}
+  {{- $name := default "admin-password" $top.Values.global.adminPassword.secretName -}}
+  {{- include "pinglib.addreleasename" (list $top $v $name) -}}
+{{- end -}}
+
+{{/**********************************************************************
+   ** admin-password.value - Resolve the password value for the chart-managed
+   ** Secret. Precedence: explicit override > existing Secret (lookup, reused
+   ** verbatim) > generated random.
+   **
+   ** SINGLE-CONSUMER CONTRACT: call this from
+   ** templates/global/admin-password-secret.yaml ONLY. Each randAlphaNum
+   ** call yields a different value; multiple callers in one render would
+   ** disagree. All other consumers must use "admin-password.source" (which
+   ** is pure) or a secretRef on the Secret itself.
+   **
+   ** Argument: $top (root context).
+   **********************************************************************/}}
+{{- define "pinglib.admin-password.value" -}}
+  {{- $top := index . 0 -}}
+  {{- if ne (include "pinglib.admin-password.source" (list $top)) "secret" -}}
+    {{- fail "pinglib.admin-password.value must not be called unless the admin-password source is 'secret'" -}}
+  {{- end -}}
+  {{- $override := $top.Values.global.adminPassword.override -}}
+  {{- if $override -}}
+    {{- if lt (len $override) 8 -}}
+      {{- fail "global.adminPassword.override must be at least 8 characters" -}}
+    {{- end -}}
+    {{- $override -}}
+  {{- else -}}
+    {{- $v := deepCopy $top.Values.global -}}
+    {{- $secretName := include "pinglib.admin-password.secretname" (list $top $v) -}}
+    {{- $existing := lookup "v1" "Secret" $top.Release.Namespace $secretName -}}
+    {{- if and $existing (hasKey $existing.data "PING_IDENTITY_PASSWORD") -}}
+      {{- index $existing.data "PING_IDENTITY_PASSWORD" | b64dec -}}
+    {{- else -}}
+      {{- randAlphaNum (int $top.Values.global.adminPassword.length) -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+

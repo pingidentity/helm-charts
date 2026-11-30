@@ -203,6 +203,18 @@ spec:
             optional: true
         - configMapRef:
             name: {{ include "pinglib.fullname" . }}-env-vars
+        {{- /* Chart-managed admin password Secret (PING_IDENTITY_PASSWORD).
+              Deliberately NOT included in checksum/config: the Secret value
+              never changes after creation (lookup-reuse), and override-mode
+              rotation is an explicit operator action (delete secret +
+              helm upgrade + rollout restart).
+              Vault-managed workloads ($v.vault.enabled, product or global)
+              are excluded - vault injects PING_IDENTITY_PASSWORD itself. */}}
+        {{- if and (eq (include "pinglib.admin-password.source" (list $top)) "secret") (not $v.vault.enabled) }}
+        - secretRef:
+            name: {{ include "pinglib.admin-password.secretname" (list $top $v) }}
+            optional: true
+        {{- end }}
         - secretRef:
             name: {{ $v.license.secret.devOps }}
             optional: true
@@ -442,6 +454,39 @@ spec:
   - secretRef:
       name: {{ $v.license.secret.devOps }}
       optional: true
+  {{- /* Credential for the temp PA admin API booted below. Historically the
+        image ENV supplied PA_ADMIN_PASSWORD_INITIAL (2Access); injecting
+        PING_IDENTITY_PASSWORD from the chart (Secret or render-known value)
+        makes this init container independent of image defaults. Both env
+        names carry the same value: current PA images read
+        PA_ADMIN_PASSWORD_INITIAL, newer images PING_IDENTITY_PASSWORD.
+        Note: k8s $(VAR) expansion does not resolve from envFrom sources,
+        so the mirror is rendered per-source (secretKeyRef in secret mode). */}}
+  {{- $adminSource := include "pinglib.admin-password.source" (list $top) }}
+  {{- if and (eq $adminSource "secret") (not $v.vault.enabled) }}
+  - secretRef:
+      name: {{ include "pinglib.admin-password.secretname" (list $top $v) }}
+      optional: true
+  env:
+  - name: PA_ADMIN_PASSWORD_INITIAL
+    valueFrom:
+      secretKeyRef:
+        name: {{ include "pinglib.admin-password.secretname" (list $top $v) }}
+        key: PING_IDENTITY_PASSWORD
+        optional: true
+  {{- else if eq $adminSource "master" }}
+  env:
+  - name: PING_IDENTITY_PASSWORD
+    value: {{ include "pinglib.gen-master-password" $top | quote }}
+  - name: PA_ADMIN_PASSWORD_INITIAL
+    value: $(PING_IDENTITY_PASSWORD)
+  {{- else if eq $adminSource "envs" }}
+  env:
+  - name: PING_IDENTITY_PASSWORD
+    value: {{ (default (index $top.Values.global.envs "PING_IDENTITY_PASSWORD") (index $v.envs "PING_IDENTITY_PASSWORD")) | quote }}
+  - name: PA_ADMIN_PASSWORD_INITIAL
+    value: $(PING_IDENTITY_PASSWORD)
+  {{- end }}
   {{/*
     To generate a PEM certificate with the correct encryption for FIPS mode,
     use a temporary PingAccess container. The container will pull a license
@@ -461,9 +506,9 @@ spec:
         /opt/staging/hooks/10-start-sequence.sh &&
         ( /opt/out/instance/bin/run.sh > /tmp/pa-output & ) &&
         ( tail -f /tmp/pa-output & ) | grep -q "PingAccess running" &&
-        curl --silent --show-error --write-out '%{http_code}' --location --connect-timeout 2 --retry 6 --retry-max-time 30 --retry-delay 3 --retry-connrefused --insecure --user "administrator:${PA_ADMIN_PASSWORD_INITIAL}" --header "X-Xsrf-Header: PingAccess" --data "{\"alias\":\"private hostname cert\",\"commonName\":\"{{ $top.Release.Name }}-pingaccess-admin\",\"country\":\"US\",\"keyAlgorithm\":\"RSA\",\"organization\":\"Ping Identity\",\"validDays\":\"365\",\"keySize\":\"2048\"}" --output /tmp/pa.api.request.out https://localhost:9000/pa-admin-api/v3/keyPairs/generate &&
+        curl --silent --show-error --write-out '%{http_code}' --location --connect-timeout 2 --retry 6 --retry-max-time 30 --retry-delay 3 --retry-connrefused --insecure --user "administrator:${PING_IDENTITY_PASSWORD}" --header "X-Xsrf-Header: PingAccess" --data "{\"alias\":\"private hostname cert\",\"commonName\":\"{{ $top.Release.Name }}-pingaccess-admin\",\"country\":\"US\",\"keyAlgorithm\":\"RSA\",\"organization\":\"Ping Identity\",\"validDays\":\"365\",\"keySize\":\"2048\"}" --output /tmp/pa.api.request.out https://localhost:9000/pa-admin-api/v3/keyPairs/generate &&
         _generatedKeyId=$(jq '.id' /tmp/pa.api.request.out) &&
-        curl --silent --show-error --write-out '%{http_code}' --location --connect-timeout 2 --retry 6 --retry-max-time 30 --retry-delay 3 --retry-connrefused --insecure --user "administrator:${PA_ADMIN_PASSWORD_INITIAL}" --header "X-Xsrf-Header: PingAccess" --data "{\"password\":{\"value\":\"${PRIVATE_KEYSTORE_PIN}\"}}" --output /tmp/pa.api.request.out https://localhost:9000/pa-admin-api/v3/keyPairs/${_generatedKeyId}/pem &&
+        curl --silent --show-error --write-out '%{http_code}' --location --connect-timeout 2 --retry 6 --retry-max-time 30 --retry-delay 3 --retry-connrefused --insecure --user "administrator:${PING_IDENTITY_PASSWORD}" --header "X-Xsrf-Header: PingAccess" --data "{\"password\":{\"value\":\"${PRIVATE_KEYSTORE_PIN}\"}}" --output /tmp/pa.api.request.out https://localhost:9000/pa-admin-api/v3/keyPairs/${_generatedKeyId}/pem &&
         PRIVATE_KEYSTORE=$(cat /tmp/pa.api.request.out | base64 | tr -d \\n) &&
         echo "PRIVATE_KEYSTORE_TYPE=${PRIVATE_KEYSTORE_TYPE}">>${_certEnv} &&
         echo "PRIVATE_KEYSTORE_PIN=${PRIVATE_KEYSTORE_PIN}">>${_certEnv} &&

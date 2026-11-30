@@ -171,7 +171,14 @@ global:
     additionalIPs: []
 
   ############################################################
-  # Master Password Generation
+  # Master Password Generation (DEPRECATED)
+  #
+  # DEPRECATED since 0.18.0, removal in a future release. derivePassword
+  # deterministically derives the password from the release name, chart
+  # name, and namespace - all externally observable, none secret - so it
+  # provides no security. To migrate, pin the existing value via
+  # global.adminPassword.override (read it from the global-env-vars
+  # ConfigMap) or pre-create the admin-password Secret.
   #
   # @param    global.masterPassword Uses Helm function derivePassword,
   # @desc     which uses the master password specification:
@@ -194,6 +201,46 @@ global:
   ############################################################
   masterPassword:
     enabled: false
+
+  ############################################################
+  # Generated Admin Password
+  #
+  # When enabled (and Vault is not enabled), the chart creates a Secret
+  # containing a PING_IDENTITY_PASSWORD and injects it into every workload
+  # via envFrom. The value is the explicit 'override' if provided, otherwise
+  # a random per-install value. An existing Secret is reused verbatim on
+  # upgrades (no regeneration, no pod churn).
+  #
+  # If product or global 'envs' contains PING_IDENTITY_PASSWORD, the chart
+  # emits nothing and the Secret is not created.
+  #
+  # Vault and the generated Secret are mutually exclusive for
+  # PING_IDENTITY_PASSWORD: workloads with vault.enabled (product or global)
+  # are excluded from the Secret injection and must supply
+  # PING_IDENTITY_PASSWORD through vault. Vault for other credentials mixes
+  # freely with the generated Secret (license/git secretRefs are not gated).
+  # Vault users should set adminPassword.enabled: false explicitly to make
+  # their intent render-visible. Setting 'override' together with global
+  # vault is a render error - the Secret is suppressed and the override
+  # would be silently ignored.
+  #
+  # @param    global.adminPassword.enabled Chart-generated admin password
+  # @default  true
+  #
+  # @param    global.adminPassword.secretName Secret name override
+  # @default  <release>-admin-password
+  #
+  # @param    global.adminPassword.length Length of generated password
+  # @default  32
+  #
+  # @param    global.adminPassword.override Explicit password; skips generation
+  # @default  ""
+  ############################################################
+  adminPassword:
+    enabled: true
+    secretName: ""
+    length: 32
+    override: ""
 
   ############################################################
   # @param    global.vault Hashicorp Vault configuration

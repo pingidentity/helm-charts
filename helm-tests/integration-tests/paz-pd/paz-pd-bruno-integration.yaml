@@ -30,6 +30,10 @@ pingauthorize:
 ###############################################################################
 # Test Steps
 ###############################################################################
+global:
+  adminPassword:
+    enabled: true
+
 testFramework:
   enabled: true
   testConfigMaps:

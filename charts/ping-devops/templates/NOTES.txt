@@ -1,10 +1,19 @@
 {{ include "pinglib.notes.header" . }}
-{{- if $.Values.global.masterPassword.enabled }}
+{{- $_source := include "pinglib.admin-password.source" (list .) }}
+{{- if eq $_source "master" }}
 # WARNING: Master Password has been requested and generated.  This is intended to
 #          generate a password for DEVELOPMENT PURPOSES ONLY.  This password will be
 #          assigned to the PING_IDENTITY_PASSWORD unless overridden by the values.
 #
 #          PING_IDENTITY_PASSWORD: {{ include "pinglib.gen-master-password" . }}
+#-------------------------------------------------------------------------------------
+{{- else if eq $_source "secret" }}
+# An administrative password (PING_IDENTITY_PASSWORD) has been generated for
+# this release and stored in the Secret below. It is shared by all workloads
+# in this release unless overridden per-product.
+#
+#          Retrieve the password:
+#          kubectl get secret {{ include "pinglib.admin-password.secretname" (list . (deepCopy .Values.global)) }} -o jsonpath='{.data.PING_IDENTITY_PASSWORD}' | base64 -d
 #-------------------------------------------------------------------------------------
 {{- end }}
 

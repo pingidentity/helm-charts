@@ -1,0 +1,26 @@
+# Both masterPassword and adminPassword enabled -> master wins (deprecated
+# path takes precedence so existing masterPassword users are unaffected by
+# the 0.18 secret default); no Secret is created and the legacy ConfigMap
+# emission carries the derived value.
+
+### SECTION:PARAMETERS ###
+releaseName: adminpwboth
+skipTest: false
+### SECTION:VALUES ###
+pingdirectory:
+  enabled: true
+global:
+  masterPassword:
+    enabled: true
+### SECTION:EXPECTED ###
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: adminpwboth-global-env-vars
+data:
+  PING_IDENTITY_PASSWORD: "Jukz6'FuwtKuye"
+### SECTION:UNEXPECTED ###
+apiVersion: v1
+kind: Secret
+metadata:
+  name: adminpwboth-admin-password

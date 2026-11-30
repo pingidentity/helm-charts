@@ -1,0 +1,44 @@
+# PA FIPS privateCert init container: admin API credential must come from
+# the chart, not image ENV. Secret mode -> envFrom secretRef plus
+# PA_ADMIN_PASSWORD_INITIAL mirrored via secretKeyRef ($(VAR) expansion does
+# not resolve from envFrom sources).
+
+### SECTION:PARAMETERS ###
+releaseName: adminpafips
+skipTest: false
+### SECTION:VALUES ###
+pingaccess-admin:
+  enabled: true
+  privateCert:
+    generate: true
+    format: pingaccess-fips-pem
+### SECTION:EXPECTED ###
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: adminpafips-pingaccess-admin
+spec:
+  template:
+    spec:
+      initContainers:
+      - name: generate-private-cert-init
+        env:
+        - name: PA_ADMIN_PASSWORD_INITIAL
+          valueFrom:
+            secretKeyRef:
+              name: adminpafips-admin-password
+              key: PING_IDENTITY_PASSWORD
+              optional: true
+        envFrom:
+        - secretRef:
+            name: devops-secret
+            optional: true
+        - secretRef:
+            name: adminpafips-admin-password
+            optional: true
+---
+# The admin-password Secret itself renders
+apiVersion: v1
+kind: Secret
+metadata:
+  name: adminpafips-admin-password
