@@ -212,7 +212,10 @@ global:
   # upgrades (no regeneration, no pod churn).
   #
   # If product or global 'envs' contains PING_IDENTITY_PASSWORD, the chart
-  # emits nothing and the Secret is not created.
+  # emits nothing and the Secret is not created. Supplying the password via
+  # container.envFrom is not detected by this classification: k8s envFrom is
+  # first-source-wins and the chart's Secret is injected ahead of user
+  # envFrom entries, so the generated value would win. Use 'envs' instead.
   #
   # Vault and the generated Secret are mutually exclusive for
   # PING_IDENTITY_PASSWORD: workloads with vault.enabled (product or global)

@@ -481,11 +481,18 @@ spec:
   - name: PA_ADMIN_PASSWORD_INITIAL
     value: $(PING_IDENTITY_PASSWORD)
   {{- else if eq $adminSource "envs" }}
+  {{- /* Classification is release-global; another product's envs entry can
+        make source "envs" without PA having one. Emit only when a value
+        resolves for PA (product envs > global envs) - otherwise fall back
+        to the image default, as before this feature. */}}
+  {{- $envsPwd := default (index $top.Values.global.envs "PING_IDENTITY_PASSWORD") (index $v.envs "PING_IDENTITY_PASSWORD") }}
+  {{- if $envsPwd }}
   env:
   - name: PING_IDENTITY_PASSWORD
-    value: {{ (default (index $top.Values.global.envs "PING_IDENTITY_PASSWORD") (index $v.envs "PING_IDENTITY_PASSWORD")) | quote }}
+    value: {{ $envsPwd | quote }}
   - name: PA_ADMIN_PASSWORD_INITIAL
     value: $(PING_IDENTITY_PASSWORD)
+  {{- end }}
   {{- end }}
   {{/*
     To generate a PEM certificate with the correct encryption for FIPS mode,

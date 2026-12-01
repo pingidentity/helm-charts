@@ -686,11 +686,23 @@ for _helmTest in ${_helmTests}; do
     # skips its cleanup, leaving pods/PVCs that block this install (ports,
     # PVC names, node capacity). Select on this release's ownership label —
     # never on run-id, which concurrent suites of this pipeline share.
+    # StatefulSet PVCs are NOT covered by the label (helm --labels never
+    # reaches volumeClaimTemplates), so they are swept by name instead:
+    # the chart names them <volumeName>-<releaseName>-... (e.g.
+    # out-dir-dbt-pa-pf-pd-bruno-integration-pingaccess-admin-0), and the
+    # release name is unique per suite in the shared pool. Keeping a stale
+    # PV while this install creates a fresh admin-password Secret pairs old
+    # server data with a new password (hook 83 "No valid administrator
+    # password found" on the second boot).
     #
     banner "Pre-install sweep of leftover workloads from release ${_helmRelease}"
     kubectl delete pod,sts,deploy,replicaset,statefulset,pvc,configmap,secret \
         -l "ppds.pingidentity.com/release=${_helmRelease}" "${NS_OPT[@]}" \
         --ignore-not-found=true --wait=false 2> /dev/null > /dev/null || true
+    kubectl get pvc "${NS_OPT[@]}" -o name 2> /dev/null |
+        grep -- "-${_helmRelease}-" |
+        xargs --no-run-if-empty kubectl delete "${NS_OPT[@]}" \
+            --ignore-not-found=true --wait=false 2> /dev/null > /dev/null || true
 
     # Word-split is expected behavior for helm variables. Disable shellcheck.
     # shellcheck disable=SC2086
