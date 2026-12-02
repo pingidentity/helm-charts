@@ -102,7 +102,11 @@ testFramework:
         - -c
         - |
           set -e
-          kubectl get secret ${PD_ENGINE_PRIVATE_HOSTNAME}-admin-password -o jsonpath='{.data.PING_IDENTITY_PASSWORD}' > /var/run/shared/admin-pwd-before
+          # Release name is hardcoded (TEST_PREFIX + suite filename, same
+          # pattern as the upgrade-helm suite). No env var carries the bare
+          # release name: PD_ENGINE_PRIVATE_HOSTNAME is
+          # <release>-pingdirectory, not <release>.
+          kubectl get secret dbt-pd-repl-bruno-integration-admin-password -o jsonpath='{.data.PING_IDENTITY_PASSWORD}' > /var/run/shared/admin-pwd-before
 
     - name: 05-helm-upgrade-noop
       image: ${DEPS_REGISTRY}alpine/k8s:1.31.3
@@ -114,7 +118,11 @@ testFramework:
           helm repo add pingidentity https://helm.pingidentity.com/ \
             --repository-config "/var/run/shared/.config/helm/repositories.yaml" \
             --repository-cache "/var/run/shared/.cache/helm/repository/pingidentity-index.yaml"
-          helm upgrade ${PD_ENGINE_PRIVATE_HOSTNAME} pingidentity/ping-devops \
+          # Pinned to the first release containing the admin-password Secret.
+          # Upgrading to an older chart would delete the Secret (not in the
+          # old manifest) and fail step 06. Bump on next release.
+          helm upgrade dbt-pd-repl-bruno-integration pingidentity/ping-devops \
+            --version 0.18.0 \
             --reuse-values \
             --repository-cache "/var/run/shared/.cache/helm/repository/pingidentity-index.yaml" \
             --repository-config "/var/run/shared/.config/helm/repositories.yaml"
@@ -126,7 +134,7 @@ testFramework:
         - -c
         - |
           set -e
-          kubectl get secret ${PD_ENGINE_PRIVATE_HOSTNAME}-admin-password -o jsonpath='{.data.PING_IDENTITY_PASSWORD}' > /var/run/shared/admin-pwd-after
+          kubectl get secret dbt-pd-repl-bruno-integration-admin-password -o jsonpath='{.data.PING_IDENTITY_PASSWORD}' > /var/run/shared/admin-pwd-after
           if ! diff -q /var/run/shared/admin-pwd-before /var/run/shared/admin-pwd-after; then
             echo "FAIL: admin password changed across helm upgrade"
             exit 1

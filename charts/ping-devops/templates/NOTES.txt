@@ -10,7 +10,8 @@
 {{- else if eq $_source "secret" }}
 # An administrative password (PING_IDENTITY_PASSWORD) has been generated for
 # this release and stored in the Secret below. It is shared by all workloads
-# in this release unless overridden per-product.
+# in this release unless overridden per-product. Workloads with Vault
+# enabled (product or global) are excluded and get the password from Vault.
 #
 #          Retrieve the password:
 #          kubectl get secret {{ include "pinglib.admin-password.secretname" (list . (deepCopy .Values.global)) }} -o jsonpath='{.data.PING_IDENTITY_PASSWORD}' | base64 -d
