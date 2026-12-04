@@ -478,11 +478,30 @@ jobs:
           set -euo pipefail
           git clone "https://x-access-token:${GH_TOKEN}@github.com/${PUBLIC_REPO}.git" public
           cd public
-          # Fast-forward public master to the EMU master release commit. This
-          # must be a fast-forward; if it is not, the public repo has moved and
-          # needs manual reconciliation.
+          # EMU master is the source of truth for the public mirror (the
+          # runbook prohibits direct public pushes). Reset to it instead of
+          # ff-only merging: a previous publish's docs.yaml swap commit makes
+          # public diverge from EMU by exactly that one known commit, and a
+          # hard reset is how that is reconciled. Any OTHER divergence on
+          # public (someone pushed directly) is also overwritten here — that
+          # push is prohibited, and this reset enforces it.
           git fetch "https://x-access-token:${EMU_TOKEN}@github.com/ping-internal/ppds-helm-charts.git" master
-          git merge --ff-only FETCH_HEAD
+          git reset --hard FETCH_HEAD
+          # Swap in the PUBLIC variant of the docs deploy workflow before
+          # pushing. The EMU checkout carries two variants:
+          #   docs.yaml        - EMU stub (deploy cannot run on EMU: no Pages,
+          #                      GITHUB_TOKEN cannot push gh-pages)
+          #   docs-public.yaml - the real push-triggered mkdocs deploy
+          # A plain mirror would install the EMU stub on the public repo and
+          # kill the Deploy Docs trigger there (this happened with the Nov 18
+          # EMU commit 868b30f1; public's docs deploy stayed dead until the
+          # 0.18.0 release exposed it). Writing the public variant here keeps
+          # the trigger alive without direct public pushes.
+          if [ -f "${GITHUB_WORKSPACE}/.github/workflows/docs-public.yaml" ]; then
+            cp "${GITHUB_WORKSPACE}/.github/workflows/docs-public.yaml" .github/workflows/docs.yaml
+            git add .github/workflows/docs.yaml
+          fi
+          git commit -m "Mirror ping-internal/ppds-helm-charts@$(git rev-parse --short FETCH_HEAD): install public docs deploy workflow" || echo "docs.yaml already matches; nothing to commit"
           git push origin master
           # Re-run after a partial publish: the tag may already exist here and
           # point at the same commit (releases are cut from merged master).
