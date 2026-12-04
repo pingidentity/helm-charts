@@ -355,16 +355,24 @@ jobs:
           for oid in $orphan_ids; do
             gh api -X DELETE "repos/${PUBLIC_REPO}/releases/${oid}" && echo "deleted orphaned draft ${oid}"
           done
-          # Idempotency: if a draft for this tag already exists (retry after a
-          # failed run), reuse it rather than stacking duplicates.
-          release_id="$(gh api "repos/${PUBLIC_REPO}/releases" --jq ".[] | select(.tag_name==\"${TAG}\" and .draft==true) | .id" | head -1 || true)"
+          # Idempotency: if a release for this tag already exists — draft from
+          # a retry after a failed run, or PUBLISHED from a completed release
+          # whose publish is being re-dispatched (runbook: publish re-runs are
+          # idempotent, e.g. to re-mirror master) — reuse it rather than
+          # stacking duplicates. Creating a second release for an existing tag
+          # would split the asset (gh release upload resolves by tag and would
+          # hit the published release, leaving the new draft empty).
+          release_id="$(gh api "repos/${PUBLIC_REPO}/releases" --jq ".[] | select(.tag_name==\"${TAG}\") | .id" | head -1 || true)"
           if [ -n "$release_id" ]; then
-            echo "reusing existing draft release ${release_id} for ${TAG}"
-            # Replace any stale asset from the earlier attempt.
-            old_asset="$(gh api "repos/${PUBLIC_REPO}/releases/${release_id}" --jq ".assets[] | select(.name==\"ping-devops-${VERSION}.tgz\") | .id" || true)"
-            if [ -n "$old_asset" ]; then
-              gh api -X DELETE "repos/${PUBLIC_REPO}/releases/assets/${old_asset}"
-              echo "deleted stale asset from prior attempt"
+            is_draft="$(gh api "repos/${PUBLIC_REPO}/releases/${release_id}" --jq .draft)"
+            echo "reusing existing release ${release_id} for ${TAG} (draft=${is_draft})"
+            if [ "$is_draft" = "true" ]; then
+              # Replace any stale asset from the earlier attempt.
+              old_asset="$(gh api "repos/${PUBLIC_REPO}/releases/${release_id}" --jq ".assets[] | select(.name==\"ping-devops-${VERSION}.tgz\") | .id" || true)"
+              if [ -n "$old_asset" ]; then
+                gh api -X DELETE "repos/${PUBLIC_REPO}/releases/assets/${old_asset}"
+                echo "deleted stale asset from prior attempt"
+              fi
             fi
           else
             # -F (not -f) sends typed values: draft must be a JSON boolean.
@@ -392,10 +400,16 @@ jobs:
           EXPECTED_DIGEST: ${{ needs.package.outputs.digest }}
         run: |
           set -euo pipefail
-          # Download the draft asset back from the public repo and hash it. The
-          # uploaded bytes must equal the packaged bytes the index references.
-          gh api "repos/${PUBLIC_REPO}/releases" --jq ".[] | select(.tag_name==\"${TAG}\" and .draft==true)" >/dev/null
-          asset_url="$(gh api "repos/${PUBLIC_REPO}/releases" --jq ".[] | select(.tag_name==\"${TAG}\" and .draft==true) | .assets[] | select(.name==\"ping-devops-${VERSION}.tgz\") | .url")"
+          # Download the release asset back from the public repo and hash it.
+          # The uploaded bytes must equal the packaged bytes the index
+          # references. Keyed on the tag, not the draft flag: a re-dispatched
+          # publish runs against a release that may already be published.
+          gh api "repos/${PUBLIC_REPO}/releases" --jq ".[] | select(.tag_name==\"${TAG}\")" >/dev/null
+          asset_url="$(gh api "repos/${PUBLIC_REPO}/releases" --jq ".[] | select(.tag_name==\"${TAG}\") | .assets[] | select(.name==\"ping-devops-${VERSION}.tgz\") | .url")"
+          if [ -z "$asset_url" ]; then
+            echo "::error::no ping-devops-${VERSION}.tgz asset on release ${TAG}; draft upload failed"
+            exit 1
+          fi
           # curl, not `gh api -H "Accept: application/octet-stream"`: recent gh
           # CLI versions reject that Accept header outright (HTTP 415) when the
           # endpoint serves JSON metadata at the same URL; gh api is fine for
@@ -406,10 +420,10 @@ jobs:
             -o "$RUNNER_TEMP/downloaded.tgz" "$asset_url"
           actual="$(sha256sum "$RUNNER_TEMP/downloaded.tgz" | awk '{print $1}')"
           if [ "$actual" != "$EXPECTED_DIGEST" ]; then
-            echo "::error::draft asset digest ${actual} != index digest ${EXPECTED_DIGEST}"
+            echo "::error::release asset digest ${actual} != index digest ${EXPECTED_DIGEST}"
             exit 1
           fi
-          echo "draft asset digest matches index: ${actual}"
+          echo "release asset digest matches index: ${actual}"
 
   publish:
     name: Publish release
