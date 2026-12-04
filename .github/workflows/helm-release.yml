@@ -241,11 +241,19 @@ jobs:
             exit 1
           fi
           echo "reusing release-package artifact from tag-push run ${run_id}"
-          rm -f ping-devops-*.tgz
+          # Download into a temp dir, then copy into place: the artifact's
+          # docs/index.yaml collides with the checkout's (merged index PR),
+          # and current gh versions refuse to extract over existing files
+          # ("openat index.yaml: file exists"). cp overwrites cleanly; the
+          # artifact's index and the merged one are identical bytes anyway.
+          _pkg_dir="${RUNNER_TEMP}/release-package-${VERSION}"
+          rm -rf "${_pkg_dir}"
           gh run download "${run_id}" \
             --repo "${GITHUB_REPOSITORY}" \
             --name "release-package-${VERSION}" \
-            --dir .
+            --dir "${_pkg_dir}"
+          cp "${_pkg_dir}/ping-devops-${VERSION}.tgz" .
+          cp "${_pkg_dir}/docs/index.yaml" docs/index.yaml
           test -f "ping-devops-${VERSION}.tgz"
           test -f docs/index.yaml
           # The publish checkout is shallow (fetch-depth: 1), so an ancestry
