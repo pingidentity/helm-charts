@@ -224,6 +224,9 @@ jobs:
         run: |
           set -euo pipefail
           tag="ping-devops-${VERSION}"
+          # --branch already scopes to the tag; no headBranch filter needed
+          # (a previous inline jq filter had a quoting bug - an extra double
+          # quote made jq fail with "unterminated string literal").
           run_id="$(gh run list \
             --repo "${GITHUB_REPOSITORY}" \
             --workflow=helm-release.yml \
@@ -231,8 +234,8 @@ jobs:
             --event push \
             --status success \
             --limit 20 \
-            --json databaseId,headBranch,conclusion,event \
-            --jq '.[] | select(.headBranch=="'"${tag}""") | .databaseId' | head -1 || true)"
+            --json databaseId \
+            --jq '.[].databaseId' | head -1 || true)"
           if [ -z "$run_id" ]; then
             echo "::error::no successful tag-push run of helm-release.yml found for branch/tag ${tag}; dispatch publish only after the tag-push run (runbook step 5) succeeded and its index PR is merged"
             exit 1
