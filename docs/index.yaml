@@ -2,6 +2,19 @@ apiVersion: v1
 entries:
   ping-devops:
   - apiVersion: v2
+    appVersion: "2611"
+    created: "2026-12-04T19:12:32.168108901Z"
+    description: Ping Identity helm charts - December 4, 2026
+    digest: 1c127d4e087790ad76393aed16026f9f20b1d9e971f1f940b47e4e188e3e2506
+    home: https://helm.pingidentity.com/
+    icon: https://helm.pingidentity.com/img/logos/ping.png
+    kubeVersion: '>=1.31.0-0'
+    name: ping-devops
+    type: application
+    urls:
+    - https://github.com/pingidentity/helm-charts/releases/download/ping-devops-0.18.0/ping-devops-0.18.0.tgz
+    version: 0.18.0
+  - apiVersion: v2
     appVersion: "2610"
     created: "2026-11-17T20:55:29.802975913Z"
     description: Ping Identity helm charts - November 17, 2026
@@ -1539,4 +1552,4 @@ entries:
     urls:
     - https://github.com/pingidentity/helm-charts/releases/download/ping-devops-0.2.0/ping-devops-0.2.0.tgz
     version: 0.2.0
-generated: "2026-11-17T20:55:29.79615408Z"
+generated: "2026-12-04T19:12:32.163883804Z"
