@@ -1,0 +1,35 @@
+# Deploy Docs — PUBLIC-repo variant.
+#
+# The publish step of helm-release.yml installs this file as
+# .github/workflows/docs.yaml on pingidentity/helm-charts before pushing
+# master there (the mirror is the only writer to the public repo). On the
+# public repo, a push to master touching mkdocs content redeploys the
+# mkdocs site to that repo's gh-pages branch — which is what
+# helm.pingidentity.com serves (the domain redirects to the portal and
+# serves index.yaml from there).
+#
+# The EMU repo's own .github/workflows/docs.yaml is a disabled stub: the
+# EMU GITHUB_TOKEN cannot push gh-pages, so a deploy there is guaranteed
+# red. Do NOT delete this file from the EMU repo — publish mode reads it
+# from the checkout and swaps it into the public mirror.
+name: Deploy Docs
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - master
+    paths:
+      - 'mkdocs.yml'
+      - 'docs/**'
+
+jobs:
+  deploy-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v4
+        with:
+          python-version: 3.x
+      - run: pip install mkdocs-material mkdocs-redirects
+      - run: mkdocs gh-deploy --force
