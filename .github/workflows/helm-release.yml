@@ -396,7 +396,14 @@ jobs:
           # uploaded bytes must equal the packaged bytes the index references.
           gh api "repos/${PUBLIC_REPO}/releases" --jq ".[] | select(.tag_name==\"${TAG}\" and .draft==true)" >/dev/null
           asset_url="$(gh api "repos/${PUBLIC_REPO}/releases" --jq ".[] | select(.tag_name==\"${TAG}\" and .draft==true) | .assets[] | select(.name==\"ping-devops-${VERSION}.tgz\") | .url")"
-          gh api "$asset_url" -H "Accept: application/octet-stream" > "$RUNNER_TEMP/downloaded.tgz"
+          # curl, not `gh api -H "Accept: application/octet-stream"`: recent gh
+          # CLI versions reject that Accept header outright (HTTP 415) when the
+          # endpoint serves JSON metadata at the same URL; gh api is fine for
+          # the metadata lookups above, but the binary download needs curl.
+          curl -sSfL --retry 3 \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            -H "Accept: application/octet-stream" \
+            -o "$RUNNER_TEMP/downloaded.tgz" "$asset_url"
           actual="$(sha256sum "$RUNNER_TEMP/downloaded.tgz" | awk '{print $1}')"
           if [ "$actual" != "$EXPECTED_DIGEST" ]; then
             echo "::error::draft asset digest ${actual} != index digest ${EXPECTED_DIGEST}"
