@@ -128,6 +128,22 @@ These are the values supported in the ping-devops chart. In general, values spec
 |Defaults to release namespace
 |
 
+|`global.adminPassword.enabled`
+|Chart-generated admin password
+|`true`
+
+|`global.adminPassword.secretName`
+|Secret name override
+|`<release>-admin-password`
+
+|`global.adminPassword.length`
+|Length of generated password
+|`32`
+
+|`global.adminPassword.override`
+|Explicit password; skips generation
+|`""`
+
 |`global.vault`
 |Hashicorp Vault configuration
 |
@@ -198,7 +214,7 @@ These are the values supported in the ping-devops chart. In general, values spec
 
 |`global.image.tag`
 |Default image tag
-|`2610`
+|`2611`
 
 |`global.image.pullPolicy`
 |Default image pull policy
