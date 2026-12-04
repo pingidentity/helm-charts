@@ -522,6 +522,20 @@ jobs:
             cp "${GITHUB_WORKSPACE}/.github/workflows/docs-public.yaml" .github/workflows/docs.yaml
             git add .github/workflows/docs.yaml
           fi
+          # Remove private-side workflows the public repo can never run: they
+          # use ping-internal self-hosted runners (helm-tests, reusable
+          # helpers, pool-cleanup) or release-bot App secrets that exist only
+          # on ping-internal (helm-release, helm-release-drafts). Left in
+          # place they produce permanently-queued runs (no runner ever picks
+          # them up) that hold helm-tests' non-cancel concurrency group, or
+          # guaranteed-failing runs on every pushed tag.
+          for _wf in helm-tests.yml pool-cleanup.yml reusable-helm-smoke.yml \
+                     reusable-helm-integration.yml helm-release.yml \
+                     helm-release-drafts.yml; do
+            if [ -f ".github/workflows/${_wf}" ]; then
+              git rm -q ".github/workflows/${_wf}"
+            fi
+          done
           git commit -m "Mirror ping-internal/ppds-helm-charts@$(git rev-parse --short FETCH_HEAD): install public docs deploy workflow" || echo "docs.yaml already matches; nothing to commit"
           git push origin master
           # Re-run after a partial publish: the tag may already exist here and
