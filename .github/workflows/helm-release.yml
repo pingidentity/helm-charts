@@ -499,6 +499,12 @@ jobs:
           set -euo pipefail
           git clone "https://x-access-token:${GH_TOKEN}@github.com/${PUBLIC_REPO}.git" public
           cd public
+          # The swap commit below needs an identity: the runner has none
+          # (empty ident name -> git commit fails), and the failure was
+          # masked by the commit's fallback message, so the docs.yaml swap
+          # silently never landed (runs 8 and 9 of the 0.18.0 chain).
+          git config user.name "ppds-helm-charts-release-bot"
+          git config user.email "ppds-helm-charts-release-bot@users.noreply.github.com"
           # EMU master is the source of truth for the public mirror (the
           # runbook prohibits direct public pushes). Reset to it instead of
           # ff-only merging: a previous publish's docs.yaml swap commit makes
@@ -536,7 +542,15 @@ jobs:
               git rm -q ".github/workflows/${_wf}"
             fi
           done
-          git commit -m "Mirror ping-internal/ppds-helm-charts@$(git rev-parse --short FETCH_HEAD): install public docs deploy workflow" || echo "docs.yaml already matches; nothing to commit"
+          git commit -m "Mirror ping-internal/ppds-helm-charts@$(git rev-parse --short FETCH_HEAD): install public docs deploy workflow"
+          # Guard: the mirror commit MUST exist (identity fix above). If it
+          # ever no-ops again, fail loudly instead of pushing EMU master
+          # with the EMU stub docs.yaml (which kills the public docs
+          # deploy trigger).
+          if [ ! -f .github/workflows/docs-public.yaml ] || [ -f .github/workflows/helm-tests.yml ]; then
+            echo "::error::mirror commit did not apply: private-side workflows still present or docs swap missing"
+            exit 1
+          fi
           git push origin master
           # Re-run after a partial publish: the tag may already exist here and
           # point at the same commit (releases are cut from merged master).
