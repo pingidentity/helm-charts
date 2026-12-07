@@ -118,11 +118,10 @@ testFramework:
           helm repo add pingidentity https://helm.pingidentity.com/ \
             --repository-config "/var/run/shared/.config/helm/repositories.yaml" \
             --repository-cache "/var/run/shared/.cache/helm/repository/pingidentity-index.yaml"
-          # Pinned to the first release containing the admin-password Secret.
-          # Upgrading to an older chart would delete the Secret (not in the
-          # old manifest) and fail step 06. Bump on next release.
+          # Use the latest published chart. Older charts may predate the
+          # admin-password Secret; upgrading to one would delete the Secret
+          # (not in the old manifest) and fail step 06.
           helm upgrade dbt-pd-repl-bruno-integration pingidentity/ping-devops \
-            --version 0.18.0 \
             --reuse-values \
             --repository-cache "/var/run/shared/.cache/helm/repository/pingidentity-index.yaml" \
             --repository-config "/var/run/shared/.config/helm/repositories.yaml"
