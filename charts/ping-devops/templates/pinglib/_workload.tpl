@@ -453,6 +453,16 @@ spec:
   mirroring (both env names carry the same value there - the init container
   boots a throwaway PA and authenticates with whichever name PA accepts).
 
+  MAINTENANCE COUPLING: "2Access" is a PingAccess PRODUCT default (any
+  install method; docs.pingidentity.com pa_accessing_the_admin_console),
+  not a container convention - if the product changes or removes its
+  first-boot admin default, this value AND hook 83-change-password.sh
+  (docker-builds) both break and must be updated together. Watch PA
+  release notes for any supported first-boot password override (a
+  product-side replacement for PA_ADMIN_PASSWORD_INITIAL would be the
+  clean fix: the chart could then inject a random handle instead of the
+  public default).
+
   Rendered ahead of user container.env so an explicit user
   PA_ADMIN_PASSWORD_INITIAL still wins (later list entries override).
   Empty for non-PA products and vault-managed workloads.
@@ -468,6 +478,8 @@ spec:
   {{- if and (or (eq $v.name "pingaccess-admin") (eq $v.name "pingaccess-engine")) (not $v.vault.enabled) }}
     {{- $adminSource := include "pinglib.admin-password.source" (list $top) }}
     {{- if ne $adminSource "" }}
+    {{- /* PA product first-boot admin default - see MAINTENANCE COUPLING
+          note above. */}}
 - name: PA_ADMIN_PASSWORD_INITIAL
   value: "2Access"
     {{- end }}
