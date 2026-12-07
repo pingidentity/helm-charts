@@ -1,9 +1,9 @@
-# PDI-2558: PA_ADMIN_PASSWORD_INITIAL on main PA workloads across the other
-# admin-password modes. envs / master modes carry a render-known value, so
-# the env entry is a direct value (k8s $(VAR) expansion does not resolve
-# from envFrom sources). Non-PA products and vault-managed workloads get
-# nothing. PA-only envs classification: another product's envs entry does
-# not leak onto PA.
+# PDI-2558: PA_ADMIN_PASSWORD_INITIAL on main PA workloads across admin-password
+# modes. The value is ALWAYS PA's product-internal first-boot default ("2Access")
+# - it is only the login handle hook 83 uses to rotate to PING_IDENTITY_PASSWORD
+# (chart Secret in default mode; user envs value in envs mode; derived
+# masterPassword value in master mode). Non-PA products get nothing; vault
+# workloads get nothing.
 
 ### SECTION:PARAMETERS ###
 releaseName: papainitialmodes
@@ -16,7 +16,8 @@ pingaccess-admin:
 pingdirectory:
   enabled: true
 ### SECTION:EXPECTED ###
-# envs mode: PA value mirrors the user envs entry verbatim
+# envs mode: user PING_IDENTITY_PASSWORD is the rotation target (envFrom CM);
+# the initial-credential handle is still the literal product default
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -28,7 +29,7 @@ spec:
       - name: pingaccess-admin
         env:
         - name: PA_ADMIN_PASSWORD_INITIAL
-          value: "pa- secret'1"
+          value: "2Access"
 ---
 # Non-PA product untouched
 apiVersion: apps/v1

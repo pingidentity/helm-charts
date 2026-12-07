@@ -434,21 +434,28 @@ spec:
 {{/*--------------------------------------------------
   pinglib.workload.pa-admin-password-initial
 
-  PA first-boot initial credential (PDI-2558). Newer PA images no longer
-  ship ENV PA_ADMIN_PASSWORD_INITIAL (PDI-2548 image leg), but hook
-  83-change-password still reads it raw on first boot: it logs in with
-  PA_ADMIN_PASSWORD_INITIAL, then rotates to PING_IDENTITY_PASSWORD.
-  With the image default gone, a fresh chart install of PingAccess fails
-  at first boot (container_failure 83) unless the chart supplies it.
+  PA first-boot initial credential (PDI-2558). PA 9.x initializes a fresh
+  install's administrator with the product-internal default "2Access"
+  (verified 2026-12-07: the PA server reads neither PA_ADMIN_PASSWORD_INITIAL
+  nor PING_IDENTITY_PASSWORD when creating the first-boot admin). Hook
+  83-change-password then authenticates with PA_ADMIN_PASSWORD_INITIAL and
+  rotates to PING_IDENTITY_PASSWORD. Old images shipped
+  ENV PA_ADMIN_PASSWORD_INITIAL="2Access"; the PDI-2548 image leg dropped
+  it, so hook 83's login curl got the chart's random admin-password value
+  (or nothing) and every fresh install failed container_failure 83.
 
-  Mirror the FIPS init-container injection
-  (pinglib.workload.init.genPrivateCert) onto the main PA workload env,
-  in every admin-password mode. Rendered as an env-entry string; empty
-  when nothing should be injected (non-PA products, vault-managed, or no
-  resolvable source).
+  The chart therefore injects the literal product default the fresh admin
+  actually carries. The value is only a login handle for the first-boot
+  rotation - the end-state admin credential is PING_IDENTITY_PASSWORD
+  (chart-random Secret value, user envs value, or derived masterPassword).
+  Injected on the main PA workloads in every admin-password mode; the FIPS
+  privateCert init container keeps its existing PING_IDENTITY_PASSWORD
+  mirroring (both env names carry the same value there - the init container
+  boots a throwaway PA and authenticates with whichever name PA accepts).
 
-  Note: k8s $(VAR) expansion does not resolve from envFrom sources, so
-  the value is rendered per-source rather than mirrored via $(...).
+  Rendered ahead of user container.env so an explicit user
+  PA_ADMIN_PASSWORD_INITIAL still wins (later list entries override).
+  Empty for non-PA products and vault-managed workloads.
 
   Argument: (list $top $v).
   --------------------------------------------------*/}}
@@ -460,28 +467,9 @@ spec:
         workloads are excluded - vault injects credentials. */}}
   {{- if and (or (eq $v.name "pingaccess-admin") (eq $v.name "pingaccess-engine")) (not $v.vault.enabled) }}
     {{- $adminSource := include "pinglib.admin-password.source" (list $top) }}
-    {{- if eq $adminSource "secret" }}
+    {{- if ne $adminSource "" }}
 - name: PA_ADMIN_PASSWORD_INITIAL
-  valueFrom:
-    secretKeyRef:
-      name: {{ include "pinglib.admin-password.secretname" (list $top $v) }}
-      key: PING_IDENTITY_PASSWORD
-      optional: true
-    {{- else if eq $adminSource "master" }}
-    {{- /* The password is render-known and flows through envFrom
-          ConfigMaps; emit the value directly. */}}
-- name: PA_ADMIN_PASSWORD_INITIAL
-  value: {{ include "pinglib.gen-master-password" $top | quote }}
-    {{- else if eq $adminSource "envs" }}
-    {{- /* Classification is release-global; another product's envs entry
-          can make source "envs" without PA having one. Emit only when a
-          value resolves for PA (product envs > global envs) - otherwise
-          fall back to the image default, as before this feature. */}}
-    {{- $envsPwd := default (index $top.Values.global.envs "PING_IDENTITY_PASSWORD") (index $v.envs "PING_IDENTITY_PASSWORD") }}
-    {{- if $envsPwd }}
-- name: PA_ADMIN_PASSWORD_INITIAL
-  value: {{ $envsPwd | quote }}
-    {{- end }}
+  value: "2Access"
     {{- end }}
   {{- end }}
 {{- end -}}

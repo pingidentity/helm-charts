@@ -1,8 +1,11 @@
 # PDI-2558: PA_ADMIN_PASSWORD_INITIAL injected on the main PA workloads
-# (admin + engine), not just the FIPS privateCert init container. Newer PA
-# images ship no image ENV default; hook 83-change-password reads this
-# variable raw on first boot to log in and rotate to PING_IDENTITY_PASSWORD.
-# Secret mode -> secretKeyRef mirror of the init-container injection.
+# (admin + engine), not just the FIPS privateCert init container. PA 9.x
+# initializes a fresh admin with the product-internal default "2Access";
+# hook 83-change-password authenticates with PA_ADMIN_PASSWORD_INITIAL and
+# rotates to PING_IDENTITY_PASSWORD. Old images shipped the default as ENV;
+# the chart now injects it. Secret mode: the value is the literal product
+# default (the end-state credential is the chart's random admin-password
+# Secret, delivered via envFrom).
 
 ### SECTION:PARAMETERS ###
 releaseName: papainitial
@@ -13,7 +16,7 @@ pingaccess-admin:
 pingaccess-engine:
   enabled: true
 ### SECTION:EXPECTED ###
-# Admin workload carries the chart-generated initial credential
+# Admin workload carries the first-boot login handle
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -25,11 +28,7 @@ spec:
       - name: pingaccess-admin
         env:
         - name: PA_ADMIN_PASSWORD_INITIAL
-          valueFrom:
-            secretKeyRef:
-              name: papainitial-admin-password
-              key: PING_IDENTITY_PASSWORD
-              optional: true
+          value: "2Access"
 ---
 # Engine workload too (fresh engine-only install boots hook 83 as well)
 apiVersion: apps/v1
@@ -43,8 +42,11 @@ spec:
       - name: pingaccess-engine
         env:
         - name: PA_ADMIN_PASSWORD_INITIAL
-          valueFrom:
-            secretKeyRef:
-              name: papainitial-admin-password
-              key: PING_IDENTITY_PASSWORD
-              optional: true
+          value: "2Access"
+---
+# The rotation-target Secret still renders and envFrom's the workloads
+apiVersion: v1
+kind: Secret
+metadata:
+  name: papainitial-admin-password
+type: Opaque
