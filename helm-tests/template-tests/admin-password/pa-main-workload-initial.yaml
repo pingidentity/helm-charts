@@ -1,0 +1,50 @@
+# PDI-2558: PA_ADMIN_PASSWORD_INITIAL injected on the main PA workloads
+# (admin + engine), not just the FIPS privateCert init container. Newer PA
+# images ship no image ENV default; hook 83-change-password reads this
+# variable raw on first boot to log in and rotate to PING_IDENTITY_PASSWORD.
+# Secret mode -> secretKeyRef mirror of the init-container injection.
+
+### SECTION:PARAMETERS ###
+releaseName: papainitial
+skipTest: false
+### SECTION:VALUES ###
+pingaccess-admin:
+  enabled: true
+pingaccess-engine:
+  enabled: true
+### SECTION:EXPECTED ###
+# Admin workload carries the chart-generated initial credential
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: papainitial-pingaccess-admin
+spec:
+  template:
+    spec:
+      containers:
+      - name: pingaccess-admin
+        env:
+        - name: PA_ADMIN_PASSWORD_INITIAL
+          valueFrom:
+            secretKeyRef:
+              name: papainitial-admin-password
+              key: PING_IDENTITY_PASSWORD
+              optional: true
+---
+# Engine workload too (fresh engine-only install boots hook 83 as well)
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: papainitial-pingaccess-engine
+spec:
+  template:
+    spec:
+      containers:
+      - name: pingaccess-engine
+        env:
+        - name: PA_ADMIN_PASSWORD_INITIAL
+          valueFrom:
+            secretKeyRef:
+              name: papainitial-admin-password
+              key: PING_IDENTITY_PASSWORD
+              optional: true

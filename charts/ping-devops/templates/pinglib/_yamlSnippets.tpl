@@ -170,3 +170,90 @@ tls.key: {{ $cert.Key | b64enc }}
   {{- end -}}
 {{- end -}}
 
+{{/**********************************************************************
+   ** decision-point-shared-secret.source - Classify which mechanism
+   ** provides DECISION_POINT_SHARED_SECRET for the PAZ / PAP pair. One of:
+   **
+   **   "envs"    - user supplied it via product/global envs (or their own
+   **               env/envFrom); chart emits nothing
+   **   "secret"  - chart-managed Secret (decisionPointSharedSecret.enabled,
+   **               not vault)
+   **   ""        - nothing emitted
+   **
+   ** Pure function of values - safe to call any number of times.
+   ** Argument: $top (root context).
+   **********************************************************************/}}
+{{- define "pinglib.decision-point-shared-secret.source" -}}
+  {{- $top := index . 0 -}}
+  {{- if and $top.Values.global.decisionPointSharedSecret.enabled $top.Values.global.decisionPointSharedSecret.override $top.Values.global.vault.enabled -}}
+    {{- fail "global.decisionPointSharedSecret.override is set but global.vault.enabled=true suppresses the generated Secret entirely - the override would be silently ignored. Supply the shared secret through vault, or disable vault (or scope it per-product) to use the override." -}}
+  {{- end -}}
+  {{- $hasExplicit := false -}}
+  {{- if hasKey $top.Values.global.envs "DECISION_POINT_SHARED_SECRET" -}}
+    {{- $hasExplicit = true -}}
+  {{- end -}}
+  {{- range tuple "pingauthorize" "pingauthorizepap" -}}
+    {{- $prodValues := index $top.Values . -}}
+    {{- if and (kindIs "map" $prodValues) $prodValues.enabled -}}
+      {{- if and (hasKey $prodValues "envs") (hasKey $prodValues.envs "DECISION_POINT_SHARED_SECRET") -}}
+        {{- $hasExplicit = true -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if $hasExplicit -}}
+    {{- "envs" -}}
+  {{- else if and $top.Values.global.decisionPointSharedSecret.enabled (not $top.Values.global.vault.enabled) -}}
+    {{- "secret" -}}
+  {{- end -}}
+{{- end -}}
+
+{{/**********************************************************************
+   ** decision-point-shared-secret.secretname - Name of the chart-managed
+   ** decision-point shared secret. Argument: (list $top $v).
+   **********************************************************************/}}
+{{- define "pinglib.decision-point-shared-secret.secretname" -}}
+  {{- $top := index . 0 -}}
+  {{- $v := index . 1 -}}
+  {{- $name := default "decision-point-shared-secret" $top.Values.global.decisionPointSharedSecret.secretName -}}
+  {{- include "pinglib.addreleasename" (list $top $v $name) -}}
+{{- end -}}
+
+{{/**********************************************************************
+   ** decision-point-shared-secret.value - Resolve the value for the
+   ** chart-managed decision-point shared secret. Precedence: explicit
+   ** override > existing Secret (lookup, reused verbatim) > generated
+   ** random.
+   **
+   ** SINGLE-CONSUMER CONTRACT: call this from
+   ** templates/global/decision-point-shared-secret.yaml ONLY. Each
+   ** randAlphaNum call yields a different value; multiple callers in one
+   ** render would disagree (breaking the PAZ/PAP match). All other
+   ** consumers must use "decision-point-shared-secret.source" (which is
+   ** pure) or a secretRef on the Secret itself.
+   **
+   ** Argument: $top (root context).
+   **********************************************************************/}}
+{{- define "pinglib.decision-point-shared-secret.value" -}}
+  {{- $top := index . 0 -}}
+  {{- if ne (include "pinglib.decision-point-shared-secret.source" (list $top)) "secret" -}}
+    {{- fail "pinglib.decision-point-shared-secret.value must not be called unless the decision-point-shared-secret source is 'secret'" -}}
+  {{- end -}}
+  {{- $override := $top.Values.global.decisionPointSharedSecret.override -}}
+  {{- if $override -}}
+    {{- $override -}}
+  {{- else -}}
+    {{- $v := deepCopy $top.Values.global -}}
+    {{- $secretName := include "pinglib.decision-point-shared-secret.secretname" (list $top $v) -}}
+    {{- $existing := lookup "v1" "Secret" $top.Release.Namespace $secretName -}}
+    {{- if and $existing (hasKey $existing.data "DECISION_POINT_SHARED_SECRET") -}}
+      {{- index $existing.data "DECISION_POINT_SHARED_SECRET" | b64dec -}}
+    {{- else -}}
+      {{- $length := int $top.Values.global.decisionPointSharedSecret.length -}}
+      {{- if lt $length 8 -}}
+        {{- fail "global.decisionPointSharedSecret.length must be at least 8" -}}
+      {{- end -}}
+      {{- randAlphaNum $length -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+

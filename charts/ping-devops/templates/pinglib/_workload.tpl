@@ -157,7 +157,19 @@ spec:
       {{- end }}
       containers:
       - name: {{ $v.name }}
-        {{- if $v.container.env }}
+        {{- /* PA first-boot initial credential (PDI-2558) - see
+              pinglib.workload.pa-admin-password-initial. Rendered ahead of
+              user env so an explicit user PA_ADMIN_PASSWORD_INITIAL in
+              container.env wins (later list entries override earlier). */}}
+        {{- $paInitPwd := include "pinglib.workload.pa-admin-password-initial" (list $top $v) }}
+        {{- if and $v.container.env $paInitPwd }}
+        env:
+          {{- $paInitPwd | nindent 8 }}
+          {{- toYaml $v.container.env | nindent 8 }}
+        {{- else if $paInitPwd }}
+        env:
+          {{- $paInitPwd | nindent 8 }}
+        {{- else if $v.container.env }}
         env:
           {{- toYaml $v.container.env | nindent 8 }}
         {{- end }}
@@ -213,6 +225,17 @@ spec:
         {{- if and (eq (include "pinglib.admin-password.source" (list $top)) "secret") (not $v.vault.enabled) }}
         - secretRef:
             name: {{ include "pinglib.admin-password.secretname" (list $top $v) }}
+            optional: true
+        {{- end }}
+        {{- /* Chart-managed decision-point shared secret (PDI-2558). Only the
+              PAZ / PAP pair consumes DECISION_POINT_SHARED_SECRET; both get
+              the same chart-generated value so a default install matches.
+              Deliberately NOT in checksum/config (value never changes after
+              creation). Vault-managed workloads are excluded - vault
+              injects the secret itself. */}}
+        {{- if and (or (eq $v.name "pingauthorize") (eq $v.name "pingauthorizepap")) (eq (include "pinglib.decision-point-shared-secret.source" (list $top)) "secret") (not $v.vault.enabled) }}
+        - secretRef:
+            name: {{ include "pinglib.decision-point-shared-secret.secretname" (list $top $v) }}
             optional: true
         {{- end }}
         - secretRef:
@@ -406,6 +429,61 @@ spec:
 
 {{- define "pinglib.workload" -}}
 {{- include "pinglib.merge.templates" (append . "workload") -}}
+{{- end -}}
+
+{{/*--------------------------------------------------
+  pinglib.workload.pa-admin-password-initial
+
+  PA first-boot initial credential (PDI-2558). Newer PA images no longer
+  ship ENV PA_ADMIN_PASSWORD_INITIAL (PDI-2548 image leg), but hook
+  83-change-password still reads it raw on first boot: it logs in with
+  PA_ADMIN_PASSWORD_INITIAL, then rotates to PING_IDENTITY_PASSWORD.
+  With the image default gone, a fresh chart install of PingAccess fails
+  at first boot (container_failure 83) unless the chart supplies it.
+
+  Mirror the FIPS init-container injection
+  (pinglib.workload.init.genPrivateCert) onto the main PA workload env,
+  in every admin-password mode. Rendered as an env-entry string; empty
+  when nothing should be injected (non-PA products, vault-managed, or no
+  resolvable source).
+
+  Note: k8s $(VAR) expansion does not resolve from envFrom sources, so
+  the value is rendered per-source rather than mirrored via $(...).
+
+  Argument: (list $top $v).
+  --------------------------------------------------*/}}
+{{- define "pinglib.workload.pa-admin-password-initial" -}}
+  {{- $top := index . 0 -}}
+  {{- $v := index . 1 -}}
+  {{- /* Only PA products read this variable (product name, not image.name -
+        repositoryFqn users often leave image.name empty). Vault-managed
+        workloads are excluded - vault injects credentials. */}}
+  {{- if and (or (eq $v.name "pingaccess-admin") (eq $v.name "pingaccess-engine")) (not $v.vault.enabled) }}
+    {{- $adminSource := include "pinglib.admin-password.source" (list $top) }}
+    {{- if eq $adminSource "secret" }}
+- name: PA_ADMIN_PASSWORD_INITIAL
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "pinglib.admin-password.secretname" (list $top $v) }}
+      key: PING_IDENTITY_PASSWORD
+      optional: true
+    {{- else if eq $adminSource "master" }}
+    {{- /* The password is render-known and flows through envFrom
+          ConfigMaps; emit the value directly. */}}
+- name: PA_ADMIN_PASSWORD_INITIAL
+  value: {{ include "pinglib.gen-master-password" $top | quote }}
+    {{- else if eq $adminSource "envs" }}
+    {{- /* Classification is release-global; another product's envs entry
+          can make source "envs" without PA having one. Emit only when a
+          value resolves for PA (product envs > global envs) - otherwise
+          fall back to the image default, as before this feature. */}}
+    {{- $envsPwd := default (index $top.Values.global.envs "PING_IDENTITY_PASSWORD") (index $v.envs "PING_IDENTITY_PASSWORD") }}
+    {{- if $envsPwd }}
+- name: PA_ADMIN_PASSWORD_INITIAL
+  value: {{ $envsPwd | quote }}
+    {{- end }}
+    {{- end }}
+  {{- end }}
 {{- end -}}
 
 {{- define "pinglib.workload.init.waitfor" -}}

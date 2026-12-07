@@ -144,6 +144,22 @@ These are the values supported in the ping-devops chart. In general, values spec
 |Explicit password; skips generation
 |`""`
 
+|`global.decisionPointSharedSecret.enabled`
+|Chart-generated decision-point shared secret for PingAuthorize / Policy Editor
+|`true`
+
+|`global.decisionPointSharedSecret.secretName`
+|Secret name override
+|`<release>-decision-point-shared-secret`
+
+|`global.decisionPointSharedSecret.length`
+|Length of generated secret
+|`32`
+
+|`global.decisionPointSharedSecret.override`
+|Explicit secret; skips generation
+|`""`
+
 |`global.vault`
 |Hashicorp Vault configuration
 |
