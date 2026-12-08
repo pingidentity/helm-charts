@@ -246,6 +246,50 @@ global:
     override: ""
 
   ############################################################
+  # Decision Point Shared Secret (PingAuthorize / Policy Editor)
+  #
+  # When enabled (and Vault is not enabled), the chart creates a Secret
+  # containing a DECISION_POINT_SHARED_SECRET and injects it into the
+  # pingauthorize and pingauthorizepap workloads via envFrom. Both products
+  # read the same env name (the PAZ server's decision point and the Policy
+  # Editor must share one value; the Policy Editor's setup hook fails fast
+  # when it is unset), so the chart generates one matching value for both
+  # sides. The value is the explicit 'override' if provided, otherwise a
+  # random per-install value. An existing Secret is reused verbatim on
+  # upgrades (no regeneration, no pod churn).
+  #
+  # If product or global 'envs' contains DECISION_POINT_SHARED_SECRET, the
+  # chart emits nothing and the Secret is not created. Supplying the secret
+  # via container.envFrom is not detected by this classification: k8s
+  # envFrom is first-source-wins and the chart's Secret is injected ahead
+  # of user envFrom entries, so the generated value would win. Use 'envs'
+  # instead.
+  #
+  # Vault and the generated Secret are mutually exclusive for
+  # DECISION_POINT_SHARED_SECRET: workloads with vault.enabled (product or
+  # global) are excluded from the Secret injection and must supply the
+  # secret through vault. Setting 'override' together with global vault is
+  # a render error.
+  #
+  # @param    global.decisionPointSharedSecret.enabled Chart-generated decision-point shared secret
+  # @default  true
+  #
+  # @param    global.decisionPointSharedSecret.secretName Secret name override
+  # @default  <release>-decision-point-shared-secret
+  #
+  # @param    global.decisionPointSharedSecret.length Length of generated secret
+  # @default  32
+  #
+  # @param    global.decisionPointSharedSecret.override Explicit secret; skips generation
+  # @default  ""
+  ############################################################
+  decisionPointSharedSecret:
+    enabled: true
+    secretName: ""
+    length: 32
+    override: ""
+
+  ############################################################
   # @param    global.vault Hashicorp Vault configuration
   #
   # @param    global.vault.enabled Enable Vault

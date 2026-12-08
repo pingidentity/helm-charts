@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import re
 import sys
 
 # This script generates AsciiDoc documentation for the values supported in the Helm chart.
@@ -8,6 +9,10 @@ asciidoc_header = '''= List of Supported Values
 
 These are the values supported in the ping-devops chart. In general, values specified in the global section can be overridden for individual products. The product sections have many global fields overridden by default (workloads, services, etc.).
 '''
+
+def escape_attribute_refs(text):
+    # Prevent Asciidoctor from treating literal Helm placeholders as attributes.
+    return re.sub(r'(?<!\\)\{([A-Za-z_][A-Za-z0-9_-]*)\}', r'\\{\1}', text)
 
 def generate_table(params, section_title):
     if not params:
@@ -30,9 +35,10 @@ def generate_table(params, section_title):
         table += "\n|Name |Description |Default\n"
     table += "\n"
     for idx, param in enumerate(params):
-        name = f"`{param['name']}`"
-        desc = param.get('description', '')
-        default = f"`{param['default']}`" if param.get('default') else ''
+        name = f"`{escape_attribute_refs(param['name'])}`"
+        desc = escape_attribute_refs(param.get('description', ''))
+        default_value = escape_attribute_refs(param.get('default', ''))
+        default = f"`{default_value}`" if param.get('default') else ''
         table += f"|{name}\n|{desc}\n|{default}"
         # Only add a blank line between rows, not after the last row
         if idx < len(params) - 1:
