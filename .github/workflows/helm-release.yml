@@ -551,7 +551,9 @@ jobs:
             echo "::error::mirror commit did not apply: private-side workflows still present or docs swap missing"
             exit 1
           fi
-          git push origin master
+          # The reset above discards the previous mirror commit, so this push
+          # requires force. The lease rejects concurrent public updates.
+          git push --force-with-lease origin master
           # Re-run after a partial publish: the tag may already exist here and
           # point at the same commit (releases are cut from merged master).
           git tag -f "${TAG}" FETCH_HEAD
