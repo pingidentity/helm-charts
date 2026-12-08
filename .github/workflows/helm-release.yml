@@ -505,14 +505,17 @@ jobs:
           # silently never landed (runs 8 and 9 of the 0.18.0 chain).
           git config user.name "ppds-helm-charts-release-bot"
           git config user.email "ppds-helm-charts-release-bot@users.noreply.github.com"
-          # EMU master is the source of truth for the public mirror (the
-          # runbook prohibits direct public pushes). Reset to it instead of
-          # ff-only merging: a previous publish's docs.yaml swap commit makes
-          # public diverge from EMU by exactly that one known commit, and a
-          # hard reset is how that is reconciled. Any OTHER divergence on
-          # public (someone pushed directly) is also overwritten here — that
-          # push is prohibited, and this reset enforces it.
+          # EMU master is the source of truth for the public mirror's CONTENT
+          # (the runbook prohibits direct public pushes), but the public
+          # branch is protected against force-pushes, so its history must
+          # stay append-only. Each publish therefore builds a new mirror
+          # commit whose TREE is EMU master (docs.yaml swapped, private
+          # workflows removed) and whose PARENT is the current public HEAD
+          # — the previous mirror commit. Content always converges to EMU;
+          # history only ever grows. Any unrelated public divergence is
+          # still overwritten (prohibited push, prohibited state).
           git fetch "https://x-access-token:${EMU_TOKEN}@github.com/ping-internal/ppds-helm-charts.git" master
+          PUBLIC_BASE=$(git rev-parse HEAD)
           git reset --hard FETCH_HEAD
           # Swap in the PUBLIC variant of the docs deploy workflow before
           # pushing. The EMU checkout carries two variants:
@@ -542,7 +545,13 @@ jobs:
               git rm -q ".github/workflows/${_wf}"
             fi
           done
-          git commit -m "Mirror ping-internal/ppds-helm-charts@$(git rev-parse --short FETCH_HEAD): install public docs deploy workflow"
+          # Commit with the current public HEAD as parent so the push is a
+          # fast-forward (protected branch rejects force-pushes). The
+          # identity config above is what makes commit-tree take.
+          TREE=$(git write-tree)
+          MIRROR_COMMIT=$(git commit-tree "$TREE" -p "$PUBLIC_BASE" \
+            -m "Mirror ping-internal/ppds-helm-charts@$(git rev-parse --short FETCH_HEAD): install public docs deploy workflow")
+          git reset --hard "$MIRROR_COMMIT"
           # Guard: the mirror commit MUST exist (identity fix above). If it
           # ever no-ops again, fail loudly instead of pushing EMU master
           # with the EMU stub docs.yaml (which kills the public docs
@@ -551,9 +560,7 @@ jobs:
             echo "::error::mirror commit did not apply: private-side workflows still present or docs swap missing"
             exit 1
           fi
-          # The reset above discards the previous mirror commit, so this push
-          # requires force. The lease rejects concurrent public updates.
-          git push --force-with-lease origin master
+          git push origin master
           # Re-run after a partial publish: the tag may already exist here and
           # point at the same commit (releases are cut from merged master).
           git tag -f "${TAG}" FETCH_HEAD
