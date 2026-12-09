@@ -17,6 +17,16 @@
 #          kubectl get secret {{ include "pinglib.admin-password.secretname" (list . (deepCopy .Values.global)) }} -o jsonpath='{.data.PING_IDENTITY_PASSWORD}' | base64 -d
 #-------------------------------------------------------------------------------------
 {{- end }}
+{{- if eq (include "pinglib.decision-point-shared-secret.source" (list .)) "secret" }}
+#
+# A shared secret (DECISION_POINT_SHARED_SECRET) is stored in the Secret
+# below. It is used by PingAuthorize and
+# PingAuthorize PAP.
+#
+#          Retrieve the shared secret:
+#          kubectl get secret {{ include "pinglib.decision-point-shared-secret.secretname" (list . (deepCopy .Values.global)) }} -o jsonpath='{.data.DECISION_POINT_SHARED_SECRET}' | base64 -d
+#-------------------------------------------------------------------------------------
+{{- end }}
 
 {{- $format := "%-1.1s %-21.21s %-7.7s %-3.3s %2.2s %4.4s%1s%-4.4s %4.4s%1s%-4.4s %3.3s" }}
 {{- $initconFormat := "    init    - %s" }}
